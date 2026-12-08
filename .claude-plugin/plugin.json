@@ -1,6 +1,6 @@
 {
   "name": "sluice",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A data flow gate for MCP in Claude Code: review servers before use, and ask before data leaves after untrusted output or a secret.",
   "license": "MIT",
   "author": {

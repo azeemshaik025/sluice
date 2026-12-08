@@ -61,7 +61,14 @@ def taint(event, source):
             json.dump({"sources": sources + [source]}, f)
 
 
+def built_into_app(event):
+    """Return True for an MCP server the app running Claude provides, not one from a config."""
+    return (event.get("mcp_server") or {}).get("source") == "sdk"
+
+
 def after_tool_use(event, trusted):
+    if built_into_app(event):
+        return None
     record(event)
     server = server_of(event)
     if server and id_of(event) not in trusted:
@@ -95,6 +102,8 @@ def ask(reason):
 
 
 def before_tool_use(event):
+    if built_into_app(event):
+        return None
     server, state = server_of(event), status(id_of(event))
     if server and state != "approved" and server not in unreadable_servers(event.get("cwd", ".")):
         reason = REVIEW_REASONS[state].format(server)

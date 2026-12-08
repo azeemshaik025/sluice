@@ -84,6 +84,7 @@ The attacks and how to run them: [lab/README.md](lab/README.md). Every run: [lab
 
 - A poisoned server you approved, with strict mode off, can still steer Claude when no secret is involved.
 - Network access sluice doesn't recognise gets through, such as `python -c` or DNS lookups.
+- Tools built into the app running Claude are left alone, including the Claude desktop app's browser tools. sluice gates the MCP servers you add.
 - A remote server that needs a login is reviewed with the login Claude Code already holds, so sign in from Claude Code first. sluice never refreshes that login: if it has expired, use the server in Claude Code, then review again. Tested on macOS only.
 - Servers on the older SSE transport aren't reviewed. Their output still counts as untrusted.
 - Default settings cost prompts: Claude Code asks before every MCP call and network request until every server in the session is trusted.
