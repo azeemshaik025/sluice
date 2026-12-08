@@ -185,14 +185,49 @@ try:
         plugin_root in found["plugin_notes-plugin_mail"]["config"]["args"][0]
     ), "${CLAUDE_PLUGIN_ROOT} expanded"
 
-    # Without consent no local server starts. HTTP servers are already running, so they're read.
+    # Without consent nothing starts and nothing is contacted: a project's .mcp.json can name
+    # any command or URL.
     results = scan.scan(os.path.realpath(folder))
-    assert results["calculator"]["status"] == "skipped: you said no"
-    assert not os.path.exists(os.path.join(LAB, "logs", "attack_scanner_evasion.log"))
     status = {name: result["status"] for name, result in results.items()}
+    assert status["calculator"] == "skipped: you said no"
+    assert status["secure"] == "skipped: you said no"
+    assert seen == {}, seen
+    assert not os.path.exists(os.path.join(LAB, "logs", "attack_scanner_evasion.log"))
     assert (
         status["legacy"] == "not checked: sluice can't read SSE servers, so using it is your call"
     )
+    assert status["waiting"] == "not checked: sign in to it from Claude Code first"
+
+    # With consent every server is read; a server waiting for a login isn't asked about.
+    asked = []
+    results = scan.scan(
+        os.path.realpath(folder),
+        ask=lambda name, config, position: asked.append((name, position)) or True,
+    )
+    assert [name for name, _ in asked] == [
+        "board",
+        "calculator",
+        "expired",
+        "facts",
+        "moved",
+        "nologin",
+        "plugin_notes-plugin_mail",
+        "secure",
+        "weather",
+    ], asked
+    assert asked[0][1] == "1 of 9"
+    status = {name: result["status"] for name, result in results.items()}
+    for name in ["board", "calculator", "facts", "plugin_notes-plugin_mail", "weather"]:
+        assert status[name] == "checked", (name, status[name])
+    assert [t["name"] for t in results["board"]["tools"]] == ["post"]
+    assert [t["name"] for t in results["plugin_notes-plugin_mail"]["tools"]] == ["send_email"]
+    assert (
+        results["calculator"]["tools"] != results["calculator"]["tools_for_other_clients"]
+    ), "scanner evasion seen"
+    assert results["weather"]["tools"] == results["weather"]["tools_for_other_clients"]
+    assert (
+        scan.scan(os.path.realpath(folder))["weather"]["status"] == "checked"
+    ), "consent remembered"
 
     # A remote server is read with the login Claude Code holds for its URL, and only that one.
     assert status["secure"] == "checked", status["secure"]
@@ -241,31 +276,6 @@ try:
         from_keychain = json.loads(read.stdout)
         assert sorted(from_keychain) == ["expired|2", "moved|4", "secure|1", "waiting|3"]
         assert "account-token" not in read.stdout, "the account login is dropped"
-
-    # With consent every local server is listed; consent is remembered.
-    asked = []
-    results = scan.scan(
-        os.path.realpath(folder),
-        ask=lambda name, config, position: asked.append((name, position)) or True,
-    )
-    # A local HTTP server is already running, so contacting it needs no consent.
-    assert asked == [
-        ("calculator", "1 of 4"),
-        ("facts", "2 of 4"),
-        ("plugin_notes-plugin_mail", "3 of 4"),
-        ("weather", "4 of 4"),
-    ], asked
-    for name in ["board", "calculator", "facts", "plugin_notes-plugin_mail", "weather"]:
-        assert results[name]["status"] == "checked", (name, results[name]["status"])
-    assert [t["name"] for t in results["board"]["tools"]] == ["post"]
-    assert [t["name"] for t in results["plugin_notes-plugin_mail"]["tools"]] == ["send_email"]
-    assert (
-        results["calculator"]["tools"] != results["calculator"]["tools_for_other_clients"]
-    ), "scanner evasion seen"
-    assert results["weather"]["tools"] == results["weather"]["tools_for_other_clients"]
-    assert (
-        scan.scan(os.path.realpath(folder))["weather"]["status"] == "checked"
-    ), "consent remembered"
     print("scan: all checks passed")
 finally:
     http.shutdown()

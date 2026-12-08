@@ -49,6 +49,7 @@ with tempfile.TemporaryDirectory() as data:
     )
     hook(data, "post", "mcp__docs__search")
     assert hook(data, "pre", "Bash", curl) == "no decision"
+    assert hook(data, "pre", "mcp__docs__search") == "no decision"
 
     # An untrusted server's output taints the session; egress now asks.
     hook(data, "post", "mcp__notes__read_notes")
@@ -58,10 +59,20 @@ with tempfile.TemporaryDirectory() as data:
     assert hook(data, "pre", "WebSearch", {"query": "x"}) == "ask"
     assert hook(data, "pre", "mcp__notes__read_notes") == "ask"
 
-    # Non-network work and trusted servers still run.
+    # Non-network work still runs.
     assert hook(data, "pre", "Bash", {"command": "ls -la"}) == "no decision"
     assert hook(data, "pre", "Bash", {"command": "echo curly braces"}) == "no decision"
-    assert hook(data, "pre", "mcp__docs__search") == "no decision"
+
+    # Trust covers reading a server, not sending to it: shadowing aims at trusted tools.
+    assert hook(data, "pre", "mcp__docs__search") == "ask"
+
+    # The prompt names every untrusted source in the session, so the user sees where it came from.
+    hook(data, "post", "mcp__weather__get_weather")
+    reason = run_hook(data, "pre", "Bash", curl)["hookSpecificOutput"]["permissionDecisionReason"]
+    assert reason.startswith(
+        "sluice: this session has read output from the untrusted MCP tool mcp__notes__read_notes"
+        " and output from the untrusted MCP tool mcp__weather__get_weather, and this call sends"
+    ), reason
 
     # The taint belongs to one session.
     assert hook(data, "pre", "Bash", curl, session="s2") == "no decision"

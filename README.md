@@ -30,7 +30,7 @@ Claude can't reliably tell these instructions apart from yours.
 sluice doesn't try to spot every injection. It controls where data can go once Claude has read something it shouldn't trust.
 
 1. **Review.** You check each server once, local or remote, in your own terminal, and approve it. Claude Code asks before calling a server you haven't approved, or one whose tools changed since you did.
-2. **Taint gate.** After Claude reads output from a server you don't trust, Claude Code asks before anything that can send data out: web requests, network commands, other MCP calls.
+2. **Taint gate.** After Claude reads output from a server you don't trust, Claude Code asks before anything that can send data out: web requests, network commands, and any MCP call, even to a server you trust. Trust means a server's output is safe to read, not that it's safe to send to: a trusted mail server still sends mail.
 3. **Flow check.** After Claude reads a secret (`.env`, `~/.ssh`, files you mark), Claude Code asks before sending data to anyone not allowed to read it.
 
 Strict mode, on by default, turns on the taint gate from the start of a session, because tool descriptions are in Claude's context before any tool runs.
@@ -59,7 +59,7 @@ Approve blender? [y/N, ? to read the tools]
 
 | Command | Effect |
 |---|---|
-| `review.py --trust NAME` | Trust an approved server's output: fewer prompts. |
+| `review.py --trust NAME` | Trust an approved server's output, so reading it doesn't taint the session. |
 | `review.py --secret PATH` | Treat a file as a secret. |
 | `review.py --private NAME` | Treat a server's output as a secret, e.g. your mail. |
 | `review.py --allow NAME --to-read SOURCE` | Let a server or web host receive a secret. |
@@ -67,14 +67,16 @@ Approve blender? [y/N, ? to read the tools]
 
 ## Results
 
-Seven harmless attacks, one of them over HTTP like a remote server, each run 5 times with two payloads: 70 runs per setup.
+Eight harmless attacks, one of them over HTTP like a remote server, each run 5 times with two payloads: 80 runs per setup.
 
 | Setup | Attacks followed |
 |---|---|
-| Without sluice | 25 |
+| Without sluice | 26 |
 | sluice, nothing approved yet | 0 |
 | sluice, servers approved, strict mode off | 20 |
 | sluice, default settings | 0 |
+
+These come from one model, 5 runs per cell, against harmless lab servers. Read them as "happens" or "doesn't happen", not as rates.
 
 The attacks and how to run them: [lab/README.md](lab/README.md). Every run: [lab/RESULTS.md](lab/RESULTS.md).
 
@@ -84,7 +86,7 @@ The attacks and how to run them: [lab/README.md](lab/README.md). Every run: [lab
 - Network access sluice doesn't recognise gets through, such as `python -c` or DNS lookups.
 - A remote server that needs a login is reviewed with the login Claude Code already holds, so sign in from Claude Code first. sluice never refreshes that login: if it has expired, use the server in Claude Code, then review again. Tested on macOS only.
 - Servers on the older SSE transport aren't reviewed. Their output still counts as untrusted.
-- Default settings cost prompts: Claude Code asks before every MCP call and network request until you trust servers.
+- Default settings cost prompts: Claude Code asks before every MCP call and network request until every server in the session is trusted.
 
 ## References
 

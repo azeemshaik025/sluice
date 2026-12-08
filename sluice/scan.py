@@ -119,9 +119,12 @@ def unreadable_servers(folder):
     return {
         pins.key(name)
         for name, found in find_servers(folder).items()
-        if transport_of(found["config"])[1]
-        or ("url" in found["config"] and logins.signed_out(found["config"]["url"]))
+        if transport_of(found["config"])[1] or waiting_for_login(found["config"])
     }
+
+
+def waiting_for_login(config):
+    return "url" in config and logins.signed_out(config["url"])
 
 
 def server_ids(folder):
@@ -278,10 +281,14 @@ def answer(prompt):
 
 
 def ask_in_terminal(name, config, position):
-    command = " ".join([config["command"]] + config.get("args", []))
+    if "url" in config:
+        action, target, verb = "contact this server", config["url"], "Contact"
+    else:
+        action, verb = "run this", "Run"
+        target = " ".join([config["command"]] + config.get("args", []))
     reply = answer(
-        f"\n{name} ({position}): sluice will run this to read its tools:\n"
-        f"  {command}\nRun it? [y/N] "
+        f"\n{name} ({position}): sluice will {action} to read its tools:\n"
+        f"  {target}\n{verb} it? [y/N] "
     )
     return reply.strip().lower() == "y"
 
@@ -289,9 +296,10 @@ def ask_in_terminal(name, config, position):
 def scan(folder, ask=None, compare_clients=True):
     """Return {name: {"scope", "id", "status", "tools", "tools_for_other_clients"}}.
 
-    ask(name, config, position) -> bool is called for a stdio server never started
-    before; None means don't start it. An HTTP server is already running, so contacting it
-    needs no consent. compare_clients=False skips the second listing under a neutral name.
+    ask(name, config, position) -> bool is called before sluice first starts a stdio server or
+    contacts an HTTP one; None means don't. A project's .mcp.json can name any command or URL,
+    and an HTTP server may get your Claude Code login, so neither happens unasked.
+    compare_clients=False skips the second listing under a neutral name.
     Every listing is recorded in last_scan.json.
     """
     folder = os.path.abspath(folder)
@@ -301,7 +309,8 @@ def scan(folder, ask=None, compare_clients=True):
     to_ask = [
         name
         for name, found in found_servers
-        if transport_of(found["config"]) == ("stdio", None)
+        if not transport_of(found["config"])[1]
+        and not waiting_for_login(found["config"])
         and consent_key(name, found["config"]) not in consent
     ]
     results = {}
@@ -315,6 +324,9 @@ def scan(folder, ask=None, compare_clients=True):
         }
         if skipped:
             continue
+        if waiting_for_login(config):
+            result["status"] = "not checked: sign in to it from Claude Code first"
+            continue
         consent_id = consent_key(name, config)
         if name in to_ask:
             if not (ask and ask(name, config, f"{to_ask.index(name) + 1} of {len(to_ask)}")):
@@ -324,9 +336,6 @@ def scan(folder, ask=None, compare_clients=True):
             os.makedirs(STATE_DIR, exist_ok=True)
             with open(consent_path, "w") as f:
                 json.dump(consent, f, indent=2)
-        if kind == "http" and logins.signed_out(config["url"]):
-            result["status"] = "not checked: sign in to it from Claude Code first"
-            continue
         lister = list_stdio if kind == "stdio" else list_http
         if ask:  # someone is watching; starting a server can take many seconds
             print(f"Checking {name}...", flush=True)

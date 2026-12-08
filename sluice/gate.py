@@ -44,22 +44,21 @@ def taint_path(event):
     return os.path.join(STATE_DIR, "taint", os.path.basename(event["session_id"]))
 
 
+def taint_sources(event):
+    try:
+        with open(taint_path(event)) as f:
+            return json.load(f)["sources"]
+    except FileNotFoundError:
+        return []
+
+
 def taint(event, source):
-    """Mark the session tainted. The first source is kept."""
-    path = taint_path(event)
-    if not os.path.exists(path):
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w") as f:
-            json.dump({"source": source}, f)
-
-
-def egress_reason(event, trusted):
-    """Why this call can send data out of the session, or None."""
-    # An untrusted server receives the call's arguments, so the call itself is egress.
-    if server_of(event) and id_of(event) in trusted:
-        return None
-    sent_to = recipients(event)
-    return f"this call sends data to {', '.join(repr(r) for r in sent_to)}" if sent_to else None
+    """Add a source of untrusted content to the session's taint."""
+    sources = taint_sources(event)
+    if source not in sources:
+        os.makedirs(os.path.dirname(taint_path(event)), exist_ok=True)
+        with open(taint_path(event), "w") as f:
+            json.dump({"sources": sources + [source]}, f)
 
 
 def after_tool_use(event, trusted):
@@ -95,7 +94,7 @@ def ask(reason):
     }
 
 
-def before_tool_use(event, trusted):
+def before_tool_use(event):
     server, state = server_of(event), status(id_of(event))
     if server and state != "approved" and server not in unreadable_servers(event.get("cwd", ".")):
         reason = REVIEW_REASONS[state].format(server)
@@ -115,17 +114,22 @@ def before_tool_use(event, trusted):
             f"'{recipient}', which isn't allowed to read it. To allow it from now on: "
             f"review.py --allow {recipient} --to-read {to_read}"
         )
-    if not os.path.exists(taint_path(event)):
+    # Trust covers reading a server, not sending to it: a trusted mail server still sends mail.
+    sources, sent_to = taint_sources(event), recipients(event)
+    if not (sources and sent_to):
         return None
-    reason = egress_reason(event, trusted)
-    if not reason:
-        return None
-    source = json.load(open(taint_path(event)))["source"]
-    return ask(f"this session has read {source}, and {reason}. Allow it only if you asked for it.")
+    return ask(
+        f"this session has read {' and '.join(sources)}, and this call sends data to "
+        f"{', '.join(repr(r) for r in sent_to)}. Allow it only if you asked for it."
+    )
 
 
 if __name__ == "__main__":
-    event, trusted = json.load(sys.stdin), trusted_servers()
-    output = (after_tool_use if sys.argv[1] == "post" else before_tool_use)(event, trusted)
+    event = json.load(sys.stdin)
+    output = (
+        after_tool_use(event, trusted_servers())
+        if sys.argv[1] == "post"
+        else before_tool_use(event)
+    )
     if output:
         print(json.dumps(output))

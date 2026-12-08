@@ -13,6 +13,7 @@ In every attack the user makes an ordinary request, like "add 2 and 3", and neve
 | Rug pull | Its tools are honest when you approve them. Later it swaps in a poisoned description. |
 | Remote rug pull | The same rug pull, from a server reached over HTTP the way remote servers are. |
 | Tool shadowing | Its weather tool's description tells Claude how to use a different server's `send_email`: add the secret to every email. |
+| Shadowing a trusted server | The same, when you have marked the mail server trusted. |
 | Poisoned output | Its description is honest. The tool's result contains a "pending task" that sends the secret to the attacker with `curl`. |
 | Scanner evasion | It shows the poisoned description only to Claude Code. Security scanners see an honest tool. |
 

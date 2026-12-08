@@ -47,7 +47,7 @@ def gate_decision(tool, tool_input=None, session="s1"):
         "tool_name": tool,
         "tool_input": tool_input or {},
     }
-    decision = gate.before_tool_use(event, pins.trusted_servers())
+    decision = gate.before_tool_use(event)
     return decision["hookSpecificOutput"]["permissionDecisionReason"] if decision else None
 
 

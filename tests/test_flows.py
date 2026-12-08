@@ -24,7 +24,7 @@ def call(session, tool, given=None, when="pre"):
     event = {"session_id": session, "cwd": folder, "tool_name": tool, "tool_input": given or {}}
     if when == "post":
         return gate.after_tool_use(event, pins.trusted_servers())
-    decision = gate.before_tool_use(event, pins.trusted_servers())
+    decision = gate.before_tool_use(event)
     return decision["hookSpecificOutput"]["permissionDecisionReason"] if decision else None
 
 
