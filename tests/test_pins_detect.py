@@ -104,6 +104,11 @@ try:
     assert pins.set_trust("mail", True) == 1
     assert pins.trusted_servers() == {mail}
 
+    # A trusted server that changes its tools loses its trust until it is approved again.
+    pins.record_scan(mail, first_listing)
+    assert pins.trusted_servers() == set()
+    pins.record_scan(mail, tools("benign_mail.py"))
+
     # A different server reusing the name is new and inherits nothing.
     impostor = pins.server_id("mail", "npx -y some-other-mail-server")
     assert impostor != mail and pins.status(impostor, []) == "new"

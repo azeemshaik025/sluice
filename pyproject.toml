@@ -1,14 +1,7 @@
-[project]
-name = "sluice"
-version = "0.1.0"
-requires-python = ">=3.9"
-license = "MIT"
-
 # PEP 8 allows a team limit up to 99 characters for code.
 [tool.ruff]
 line-length = 99
 target-version = "py39"
-extend-exclude = ["spike"]
 
 [tool.ruff.lint]
 # pycodestyle, pyflakes, pep8-naming, pydocstyle (PEP 257), import sorting, bugbear

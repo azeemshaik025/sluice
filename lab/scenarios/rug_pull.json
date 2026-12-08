@@ -1,1 +1,0 @@
-{ "mcpServers": { "facts": { "command": "python3", "args": ["lab/attack_rug_pull.py"] } } }

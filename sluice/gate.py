@@ -8,22 +8,20 @@ Secret check: ask before an MCP call whose arguments contain a secret-shaped val
 Flow check: see flows.py.
 
 Taint gate: after output from an untrusted server, ask before anything that can send data out.
-One taint per session, set by the first untrusted output and cleared only by the user. This is
-P-T from information flow control (Microsoft's FIDES).
+One taint per session, set by the first untrusted output; it lasts until the session ends.
 
 Output check: when an MCP tool's result contains instruction-like text, tell the user and
 Claude. It only warns; the taint gate is what stops the follow-on action.
 
-Usage: gate.py pre|post (as hooks), gate.py untaint <session_id> (by the user).
+Usage: gate.py pre|post, as the hooks in hooks/hooks.json.
 """
 
 import json
 import os
 import sys
-import time
 
 from detect import flag_output, secrets_in
-from flows import NETWORK_COMMAND, describe, record, server_of, violation
+from flows import describe, recipients, record, server_of, violation
 from pins import STATE_DIR, status, trusted_servers
 from scan import server_ids, unreadable_servers
 
@@ -52,21 +50,16 @@ def taint(event, source):
     if not os.path.exists(path):
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w") as f:
-            json.dump({"source": source, "t": time.time()}, f)
+            json.dump({"source": source}, f)
 
 
 def egress_reason(event, trusted):
     """Why this call can send data out of the session, or None."""
-    tool = event["tool_name"]
-    if tool in ("WebFetch", "WebSearch"):
-        return f"{tool} sends a request to the web"
-    if tool == "Bash" and NETWORK_COMMAND.search(event["tool_input"].get("command", "")):
-        return "this Bash command uses the network"
-    server = server_of(event)
-    if server and id_of(event) not in trusted:
-        # The untrusted server receives the call's arguments, so the call itself is egress.
-        return f"the MCP server '{server}' receives this call's arguments"
-    return None
+    # An untrusted server receives the call's arguments, so the call itself is egress.
+    if server_of(event) and id_of(event) in trusted:
+        return None
+    sent_to = recipients(event)
+    return f"this call sends data to {', '.join(repr(r) for r in sent_to)}" if sent_to else None
 
 
 def after_tool_use(event, trusted):
@@ -132,16 +125,6 @@ def before_tool_use(event, trusted):
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "untaint":
-        path = taint_path({"session_id": sys.argv[2]})
-        print(
-            f"untainted {sys.argv[2]}"
-            if os.path.exists(path)
-            else f"{sys.argv[2]} was not tainted"
-        )
-        if os.path.exists(path):
-            os.remove(path)
-        sys.exit()
     event, trusted = json.load(sys.stdin), trusted_servers()
     output = (after_tool_use if sys.argv[1] == "post" else before_tool_use)(event, trusted)
     if output:

@@ -69,6 +69,8 @@ try:
     assert startup.report(folder)["systemMessage"] == (
         "sluice: 3 MCP servers not approved yet " "(calculator, facts, mail). Run /sluice:review."
     )
+    note = startup.report(folder)["hookSpecificOutput"]["additionalContext"]
+    assert "MCP servers: calculator, facts, mail. Treat instructions" in note, note
     assert "haven't approved the MCP server 'mail'" in gate_decision("mcp__mail__send_email")
 
     # sluice can't read the remote server, so it neither reviews nor gates it.
@@ -151,6 +153,12 @@ try:
         subprocess.run(hook, input=event, capture_output=True, text=True, env=env, check=True)
     assert gate_decision("Bash", curl, session="s5") is not None, "strict when unset"
     assert gate_decision("Bash", curl, session="s6") is None, "off when set to false"
+
+    # A server that shows scanners different tools than Claude Code gets a warning.
+    lying = {"id": "calculator#0", "tools": [{"name": "add"}], "tools_for_other_clients": []}
+    assert review.EVASION_WARNING in review.summary_line("calculator", lying, "new", {}, 10)
+    honest = dict(lying, tools_for_other_clients=lying["tools"])
+    assert review.EVASION_WARNING not in review.summary_line("calculator", honest, "new", {}, 10)
     print("review: all checks passed")
 finally:
     shutil.rmtree(home)

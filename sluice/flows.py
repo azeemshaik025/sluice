@@ -3,7 +3,7 @@
 A secret is a built-in sensitive file, a path the user marked, or output from a server the
 user marked private. Each session keeps the set of secrets it has read; the set only grows.
 Before a call that sends data out, every recipient must be allowed to read every secret in
-the set, or the gate asks. This is P-F from information flow control (Microsoft's FIDES).
+the set, or the gate asks.
 
 ~/.sluice/flows.json:
   {"paths": [absolute path patterns], "private_servers": [names],
@@ -16,7 +16,6 @@ import fnmatch
 import json
 import os
 import re
-import time
 
 from pins import STATE_DIR, key, load, save
 
@@ -104,7 +103,7 @@ def record(event):
         path = session_secrets_path(event["session_id"])
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w") as f:
-            json.dump({"sources": sources, "t": time.time()}, f)
+            json.dump({"sources": sources}, f)
 
 
 def recipients(event):

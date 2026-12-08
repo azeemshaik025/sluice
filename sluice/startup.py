@@ -4,9 +4,9 @@ In strict mode (the plugin's "strict" option, on unless set to false) the report
 the session when any configured server isn't trusted: its tool descriptions are already in
 Claude's context.
 
-Hooks: startup.py report (fast, starts nothing), startup.py rescan (async).
-A change the rescan finds is reported at the next session start, and the review gate asks
-before calls to that server from then on.
+The report starts nothing; the rescan runs in the background. A change the rescan finds is
+reported at the next session start, and the review gate asks before calls to that server
+from then on.
 """
 
 import json

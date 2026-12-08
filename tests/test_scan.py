@@ -104,6 +104,13 @@ json.dump(
 )
 
 try:
+    # Configs expand ${VAR} and ${VAR:-default} the way Claude Code does.
+    os.environ["LAB_HOST"] = "example.com"
+    os.environ.pop("LAB_UNSET", None)
+    assert scan.expand({"args": ["${LAB_HOST}/mcp", "${LAB_UNSET:-local}", "${LAB_UNSET}"]}) == {
+        "args": ["example.com/mcp", "local", ""]
+    }
+
     found = scan.find_servers(os.path.realpath(folder))
     assert sorted(found) == [
         "board",

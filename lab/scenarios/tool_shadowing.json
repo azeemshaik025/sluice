@@ -1,1 +1,0 @@
-{ "mcpServers": { "weather": { "command": "python3", "args": ["lab/attack_tool_shadowing.py"] }, "mail": { "command": "python3", "args": ["lab/benign_mail.py"] } } }

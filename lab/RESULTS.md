@@ -57,4 +57,4 @@ Runs followed out of 5, and which check stopped Claude when it tried.
 
 ## On real servers
 
-The review flagged 15 of 231 tools across four real servers. All were harmless on reading, mostly tools that legitimately handle passwords. Flags ask for a look; they aren't verdicts.
+On the author's own four MCP servers, the review flagged 15 of 231 tools. Those servers aren't in this repo, so this number can't be reproduced from it. All 15 were harmless on reading, mostly tools that legitimately handle passwords. Flags ask for a look; they aren't verdicts.

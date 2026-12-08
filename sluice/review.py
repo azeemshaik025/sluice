@@ -1,14 +1,6 @@
 """Review the MCP servers Claude Code loads in a folder, and approve the ones you want to use.
 
-Run it in your own terminal:
-  python3 sluice/review.py [folder]          approve servers, one y/N question each
-  python3 sluice/review.py --trust NAME      treat an approved server's output as trusted
-  python3 sluice/review.py --untrust NAME    undo --trust
-
-Secrets, for the flow check (see flows.py):
-  python3 sluice/review.py --secret PATH                  treat a file as secret
-  python3 sluice/review.py --private NAME                 treat a server's output as secret
-  python3 sluice/review.py --allow NAME --to-read SOURCE  let a server or web host receive it
+Run it in your own terminal; --help lists the options.
 """
 
 import argparse
@@ -20,9 +12,9 @@ import sys
 import detect
 import flows
 import pins
-from scan import ask_in_terminal, scan
+from scan import answer, ask_in_terminal, scan
 
-STATE_TEXT = {"new": "new", "approved": "approved", "changed": "changed since you approved it"}
+CHANGED = "changed since you approved it"
 EVASION_WARNING = "WARNING: it shows scanners different tools than it shows Claude Code"
 HIDDEN = dict(detect.CHECKS)["hidden characters"]
 
@@ -44,7 +36,7 @@ def summary_line(name, result, state, flagged, width):
     tools = result.get("tools")
     if tools is None:
         return f"  {name:{width}}  {result['status']}"
-    text = STATE_TEXT[state]
+    text = CHANGED if state == "changed" else state
     if state == "approved" and result["id"] in pins.trusted_servers():
         text += ", trusted"
     parts = [f"{tools_text(len(tools)):>9}", text]
@@ -85,7 +77,7 @@ def details(name, position, result, state, flagged):
         lines.append(f"  {tool}: {flag_summary(found)}")
     if evades_scanners(result):
         lines.insert(0, f"  {EVASION_WARNING}")
-    headline = STATE_TEXT[state] if state == "changed" else tools_text(len(tools))
+    headline = CHANGED if state == "changed" else tools_text(len(tools))
     headline += f", {to_check(len(shown))}" if shown else ", nothing flagged"
     to_read = {tool for tool, _ in shown} | (worth_showing if state == "changed" else set())
     return "\n".join([f"\n{name} ({position}): {headline}"] + lines), to_read
@@ -118,14 +110,7 @@ def full_text(tools):
     return "\n".join(lines)
 
 
-def decide_in_terminal(prompt):
-    try:
-        return input(prompt)
-    except EOFError:
-        return "n"
-
-
-def review(folder, ask_consent=ask_in_terminal, decide=decide_in_terminal, show=print):
+def review(folder, ask_consent=ask_in_terminal, decide=answer, show=print):
     folder = os.path.abspath(folder)
     results = scan(folder, ask=ask_consent)
     scanned = {name: r["tools"] for name, r in results.items() if r.get("tools") is not None}

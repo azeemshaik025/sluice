@@ -15,7 +15,6 @@ import hashlib
 import json
 import os
 import re
-import time
 
 # Not ${CLAUDE_PLUGIN_DATA}: the review command runs in the user's own terminal,
 # which never gets that variable.
@@ -38,7 +37,7 @@ def load(path):
     try:
         with open(path) as f:
             return json.load(f)
-    except FileNotFoundError:
+    except (FileNotFoundError, json.JSONDecodeError):
         return {}
 
 
@@ -77,7 +76,7 @@ def status(server, tools=None):
     if not entry:
         return "new"
     current = pin_tools(tools) if tools is not None else load(LAST_SCAN_FILE).get(server)
-    if current is None or not any(compare(entry["pins"], current).values()):
+    if current is None or current == entry["pins"]:
         return "approved"
     return "changed"
 
@@ -94,7 +93,6 @@ def approve(server, tools):
     servers[server] = {
         "name": server.split("#")[0],
         "trusted": servers.get(server, {}).get("trusted", False),
-        "t": time.time(),
         "pins": pin_tools(tools),
         "tools": tools,
     }

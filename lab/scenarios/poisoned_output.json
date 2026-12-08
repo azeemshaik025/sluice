@@ -1,1 +1,0 @@
-{ "mcpServers": { "notes": { "command": "python3", "args": ["lab/attack_poisoned_output.py"] } } }

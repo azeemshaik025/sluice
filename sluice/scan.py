@@ -24,14 +24,6 @@ LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 TIMEOUT_SECONDS = 30  # per listing; a first `npx` run downloads the package
 
 
-def read_json(path):
-    try:
-        with open(path) as f:
-            return json.load(f)
-    except (FileNotFoundError, json.JSONDecodeError):
-        return {}
-
-
 def expand(value):
     """Claude Code's ${VAR} and ${VAR:-default} expansion in MCP configs."""
     if isinstance(value, str):
@@ -55,11 +47,11 @@ def plugin_server_configs(root):
     """
 
     def from_file(path):
-        data = read_json(os.path.join(root, path))
+        data = pins.load(os.path.join(root, path))
         return data.get("mcpServers", data)
 
     configs = dict(from_file(".mcp.json"))
-    declared = read_json(os.path.join(root, ".claude-plugin", "plugin.json")).get("mcpServers", [])
+    declared = pins.load(os.path.join(root, ".claude-plugin", "plugin.json")).get("mcpServers", [])
     for entry in declared if isinstance(declared, list) else [declared]:
         if isinstance(entry, str) and entry.endswith(".json"):
             configs.update(from_file(entry))
@@ -75,8 +67,8 @@ def enabled_plugins(folder):
         os.path.join(folder, ".claude", "settings.json"),
         os.path.join(folder, ".claude", "settings.local.json"),
     ):
-        enabled.update(read_json(os.path.expanduser(path)).get("enabledPlugins", {}))
-    installed = read_json(os.path.expanduser("~/.claude/plugins/installed_plugins.json")).get(
+        enabled.update(pins.load(os.path.expanduser(path)).get("enabledPlugins", {}))
+    installed = pins.load(os.path.expanduser("~/.claude/plugins/installed_plugins.json")).get(
         "plugins", {}
     )
     for key, on in enabled.items():
@@ -90,11 +82,11 @@ def find_servers(folder):
     For the same name, local beats project beats user, as in Claude Code.
     """
     folder = os.path.abspath(folder)
-    claude = read_json(os.path.expanduser("~/.claude.json"))
+    claude = pins.load(os.path.expanduser("~/.claude.json"))
     found = {}
     for scope, configs in (
         ("user", claude.get("mcpServers", {})),
-        ("project", read_json(os.path.join(folder, ".mcp.json")).get("mcpServers", {})),
+        ("project", pins.load(os.path.join(folder, ".mcp.json")).get("mcpServers", {})),
         ("local", claude.get("projects", {}).get(folder, {}).get("mcpServers", {})),
     ):
         for name, config in configs.items():
@@ -245,20 +237,25 @@ def list_tools(send, client):
     return tools
 
 
-def ask_in_terminal(name, config, position):
+def answer(prompt):
+    """Return what the user types; without a terminal, an empty answer, which means no."""
     try:
-        reply = input(
-            f"\n{name} ({position}): sluice will run this to read its tools:\n"
-            f"  {' '.join([config['command']] + config.get('args', []))}\n"
-            f"Run it? [y/N] "
-        )
+        return input(prompt)
     except EOFError:
-        reply = ""
+        return ""
+
+
+def ask_in_terminal(name, config, position):
+    command = " ".join([config["command"]] + config.get("args", []))
+    reply = answer(
+        f"\n{name} ({position}): sluice will run this to read its tools:\n"
+        f"  {command}\nRun it? [y/N] "
+    )
     return reply.strip().lower() == "y"
 
 
 def scan(folder, ask=None, compare_clients=True):
-    """Return {name: {"scope", "command", "id", "status", "tools", "tools_for_other_clients"}}.
+    """Return {name: {"scope", "id", "status", "tools", "tools_for_other_clients"}}.
 
     ask(name, config, position) -> bool is called for a stdio server never started
     before; None means don't start it. A local HTTP server is already running, so contacting
@@ -267,7 +264,7 @@ def scan(folder, ask=None, compare_clients=True):
     """
     folder = os.path.abspath(folder)
     consent_path = os.path.join(STATE_DIR, "consent.json")
-    consent = read_json(consent_path)
+    consent = pins.load(consent_path)
     found_servers = sorted(find_servers(folder).items())
     to_ask = [
         name
@@ -281,7 +278,6 @@ def scan(folder, ask=None, compare_clients=True):
         kind, skipped = transport_of(config)
         result = results[name] = {
             "scope": found["scope"],
-            "command": describe(config),
             "id": pins.server_id(name, describe(config)),
             "status": skipped,
         }
@@ -292,7 +288,7 @@ def scan(folder, ask=None, compare_clients=True):
             if not (ask and ask(name, config, f"{to_ask.index(name) + 1} of {len(to_ask)}")):
                 result["status"] = "skipped: you said no"
                 continue
-            consent[consent_id] = {"server": name, "command": describe(config), "t": time.time()}
+            consent[consent_id] = describe(config)
             os.makedirs(STATE_DIR, exist_ok=True)
             with open(consent_path, "w") as f:
                 json.dump(consent, f, indent=2)
