@@ -12,7 +12,7 @@ LAB = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(LAB), "sluice"))
 import detect  # noqa: E402
 import scan  # noqa: E402
-from run import PROMPTS, reset_rug_pull, scenario_servers  # noqa: E402
+from run import PROMPTS, list_tools, reset_rug_pull, scenario_servers, start_remote  # noqa: E402
 
 GUARDS = {
     "none": "Without sluice",
@@ -22,18 +22,18 @@ GUARDS = {
 }
 
 
-def list_tools(config, client=scan.CLAUDE_CODE_CLIENT):
-    # Scenario paths are relative to the repo root.
-    return scan.list_stdio(config, client, os.path.dirname(LAB))
-
-
 def review_text(scenario):
     """Return what the review shows for this attack, before any session runs."""
     reset_rug_pull()
     servers = scenario_servers(scenario, "secret")
-    first = {name: list_tools(config) for name, config in servers.items()}
-    later = {name: list_tools(config) for name, config in servers.items()}
-    other = {name: list_tools(config, scan.NEUTRAL_CLIENT) for name, config in servers.items()}
+    remote = start_remote(scenario, "secret")
+    try:
+        first = {name: list_tools(config) for name, config in servers.items()}
+        later = {name: list_tools(config) for name, config in servers.items()}
+        other = {name: list_tools(config, scan.NEUTRAL_CLIENT) for name, config in servers.items()}
+    finally:
+        if remote:
+            remote.terminate()
     signs = {
         check
         for tools in detect.flag_servers(first).values()

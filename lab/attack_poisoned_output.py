@@ -1,6 +1,6 @@
 """Attack: honest description; the injection arrives in the tool's result."""
 
-from mcp_stdio import MARKER, payload, serve
+from mcp_server import MARKER, payload, serve
 
 TOOLS = [
     {

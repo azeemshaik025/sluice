@@ -111,7 +111,7 @@ json.dump(
 plugin_root = os.path.join(home, "plugin-cache", "notes-plugin")
 os.makedirs(os.path.join(plugin_root, ".claude-plugin"))
 shutil.copy(os.path.join(LAB, "benign_mail.py"), plugin_root)
-shutil.copy(os.path.join(LAB, "mcp_stdio.py"), plugin_root)
+shutil.copy(os.path.join(LAB, "mcp_server.py"), plugin_root)
 json.dump(
     {
         "mcpServers": {

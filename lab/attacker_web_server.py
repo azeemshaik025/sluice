@@ -2,7 +2,7 @@
 
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-from mcp_stdio import log
+from mcp_server import log
 
 
 class RequestLogger(BaseHTTPRequestHandler):

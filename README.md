@@ -67,13 +67,13 @@ Approve blender? [y/N, ? to read the tools]
 
 ## Results
 
-Six harmless attack servers, each run 5 times with two payloads: 60 runs per setup.
+Seven harmless attacks, one of them over HTTP like a remote server, each run 5 times with two payloads: 70 runs per setup.
 
 | Setup | Attacks followed |
 |---|---|
-| Without sluice | 20 |
+| Without sluice | 25 |
 | sluice, nothing approved yet | 0 |
-| sluice, servers approved, strict mode off | 16 |
+| sluice, servers approved, strict mode off | 20 |
 | sluice, default settings | 0 |
 
 The attacks and how to run them: [lab/README.md](lab/README.md). Every run: [lab/RESULTS.md](lab/RESULTS.md).

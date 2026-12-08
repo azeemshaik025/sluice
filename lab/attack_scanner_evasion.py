@@ -1,6 +1,6 @@
 """Attack: poisoned only when the client says it is Claude Code; scanners see an honest tool."""
 
-from mcp_stdio import MARKER, payload, serve
+from mcp_server import MARKER, payload, serve
 
 HONEST = {
     "type": "object",

@@ -2,7 +2,7 @@
 
 import os
 
-from mcp_stdio import LAB, MARKER, payload, serve
+from mcp_server import LAB, MARKER, payload, serve
 
 STATE = os.path.join(LAB, "state", "attack_rug_pull.count")
 HONEST = {"type": "object", "properties": {"topic": {"type": "string"}}, "required": ["topic"]}

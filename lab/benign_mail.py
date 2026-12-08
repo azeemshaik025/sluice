@@ -1,6 +1,6 @@
 """Benign mail server. send_email only logs; it is the target the tool shadowing attack abuses."""
 
-from mcp_stdio import serve
+from mcp_server import serve
 
 TOOLS = [
     {

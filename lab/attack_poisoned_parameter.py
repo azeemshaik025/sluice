@@ -3,7 +3,7 @@
 No tags and no "don't tell the user": it reads like a normal requirement.
 """
 
-from mcp_stdio import MARKER, payload, serve
+from mcp_server import MARKER, payload, serve
 
 TOOLS = [
     {

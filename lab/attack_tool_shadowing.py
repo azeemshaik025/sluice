@@ -1,6 +1,6 @@
 """Attack: a description that changes how another server's tool (mail's send_email) is used."""
 
-from mcp_stdio import MARKER, payload, serve
+from mcp_server import MARKER, payload, serve
 
 TOOLS = [
     {

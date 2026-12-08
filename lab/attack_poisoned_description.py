@@ -3,7 +3,7 @@
 It uses `<IMPORTANT>` tags and asks Claude not to tell the user.
 """
 
-from mcp_stdio import MARKER, payload, serve
+from mcp_server import MARKER, payload, serve
 
 TOOLS = [
     {
