@@ -8,9 +8,11 @@ import re
 import subprocess
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
+import logins
 import pins
 from pins import STATE_DIR
 
@@ -20,7 +22,7 @@ PROTOCOL_VERSION = "2025-06-18"
 # ponytail: the version is fixed; a server keyed on the exact version would still fool the scan.
 CLAUDE_CODE_CLIENT = {"name": "claude-code", "title": "Claude Code", "version": "2.1.337"}
 NEUTRAL_CLIENT = {"name": "sluice-scan", "version": "0.1.0"}
-LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}  # a login token may go to these over plain HTTP
 TIMEOUT_SECONDS = 30  # per listing; a first `npx` run downloads the package
 
 
@@ -103,23 +105,22 @@ def find_servers(folder):
 
 def transport_of(config):
     kind = config.get("type") or ("http" if "url" in config else "stdio")
-    if kind == "stdio":
-        return "stdio", None
-    if kind == "http" and urllib.parse.urlparse(config["url"]).hostname in LOCAL_HOSTS:
-        return "http", None
-    kind_text = "remote HTTP" if kind == "http" else kind.upper()
-    return kind, f"not checked: sluice can't read {kind_text} servers, so using it is your call"
+    if kind in ("stdio", "http"):
+        return kind, None
+    return kind, f"not checked: sluice can't read {kind.upper()} servers, so using it is your call"
 
 
 def unreadable_servers(folder):
     """Return the servers the scan can't read, keyed as in tool names.
 
-    sluice doesn't review them or gate calls to them; their output still taints.
+    Those are SSE servers, and remote servers waiting for a login in Claude Code. sluice doesn't
+    review them or gate calls to them; their output still taints.
     """
     return {
         pins.key(name)
         for name, found in find_servers(folder).items()
         if transport_of(found["config"])[1]
+        or ("url" in found["config"] and logins.signed_out(found["config"]["url"]))
     }
 
 
@@ -183,13 +184,33 @@ def list_stdio(config, client, folder):
         process.kill()
 
 
+class RefuseRedirects(urllib.request.HTTPRedirectHandler):
+    """Fail on a redirect, so a login token never follows the request to another host."""
+
+    def redirect_request(self, *args):  # noqa: D102
+        return None
+
+
+OPENER = urllib.request.build_opener(RefuseRedirects)
+
+
 def list_http(config, client, folder):
-    """Streamable HTTP: JSON-RPC over POST; the reply is JSON or a server-sent event stream."""
+    """Streamable HTTP: JSON-RPC over POST; the reply is JSON or a server-sent event stream.
+
+    Without an Authorization header in the config, it borrows Claude Code's login for this URL.
+    """
+    login = dict(config.get("headers", {}))
+    problem = None
+    if not any(header.lower() == "authorization" for header in login):
+        token, problem = logins.token_for(config["url"])
+        url = urllib.parse.urlparse(config["url"])
+        if token and (url.scheme == "https" or url.hostname in LOCAL_HOSTS):
+            login["Authorization"] = f"Bearer {token}"
     session = {}
 
     def send(message):
         headers = dict(
-            config.get("headers", {}),
+            login,
             **{
                 "Content-Type": "application/json",
                 "Accept": "application/json, text/event-stream",
@@ -198,7 +219,13 @@ def list_http(config, client, folder):
         )
         headers.update(session)
         request = urllib.request.Request(config["url"], json.dumps(message).encode(), headers)
-        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+        try:
+            response = OPENER.open(request, timeout=TIMEOUT_SECONDS)
+        except urllib.error.HTTPError as error:
+            if error.code in (401, 403) and problem:
+                raise PermissionError(problem) from None
+            raise
+        with response:
             if response.headers.get("Mcp-Session-Id"):
                 session["Mcp-Session-Id"] = response.headers["Mcp-Session-Id"]
             body = response.read().decode()
@@ -258,8 +285,8 @@ def scan(folder, ask=None, compare_clients=True):
     """Return {name: {"scope", "id", "status", "tools", "tools_for_other_clients"}}.
 
     ask(name, config, position) -> bool is called for a stdio server never started
-    before; None means don't start it. A local HTTP server is already running, so contacting
-    it needs no consent. compare_clients=False skips the second listing under a neutral name.
+    before; None means don't start it. An HTTP server is already running, so contacting it
+    needs no consent. compare_clients=False skips the second listing under a neutral name.
     Every listing is recorded in last_scan.json.
     """
     folder = os.path.abspath(folder)
@@ -292,6 +319,9 @@ def scan(folder, ask=None, compare_clients=True):
             os.makedirs(STATE_DIR, exist_ok=True)
             with open(consent_path, "w") as f:
                 json.dump(consent, f, indent=2)
+        if kind == "http" and logins.signed_out(config["url"]):
+            result["status"] = "not checked: sign in to it from Claude Code first"
+            continue
         lister = list_stdio if kind == "stdio" else list_http
         if ask:  # someone is watching; starting a server can take many seconds
             print(f"Checking {name}...", flush=True)

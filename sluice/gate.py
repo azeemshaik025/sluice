@@ -1,7 +1,7 @@
 """Hook checks around tool calls. hooks/hooks.json says which tools each one sees.
 
 Review gate: ask before calling an MCP server that is new (never approved) or changed since
-approval. Servers sluice can't read (remote HTTP, SSE) are left to the user.
+approval. Servers sluice can't read are left to the user (see scan.unreadable_servers).
 
 Secret check: ask before an MCP call whose arguments contain a secret-shaped value.
 

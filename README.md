@@ -29,7 +29,7 @@ Claude can't reliably tell these instructions apart from yours.
 
 sluice doesn't try to spot every injection. It controls where data can go once Claude has read something it shouldn't trust.
 
-1. **Review.** You check each server once, in your own terminal, and approve it. Claude Code asks before calling a server you haven't approved, or one whose tools changed since you did.
+1. **Review.** You check each server once, local or remote, in your own terminal, and approve it. Claude Code asks before calling a server you haven't approved, or one whose tools changed since you did.
 2. **Taint gate.** After Claude reads output from a server you don't trust, Claude Code asks before anything that can send data out: web requests, network commands, other MCP calls.
 3. **Flow check.** After Claude reads a secret (`.env`, `~/.ssh`, files you mark), Claude Code asks before sending data to anyone not allowed to read it.
 
@@ -82,7 +82,8 @@ The attacks and how to run them: [lab/README.md](lab/README.md). Every run: [lab
 
 - A poisoned server you approved, with strict mode off, can still steer Claude when no secret is involved.
 - Network access sluice doesn't recognise gets through, such as `python -c` or DNS lookups.
-- sluice can't read remote MCP servers, so it doesn't review them. Their output still counts as untrusted.
+- A remote server that needs a login is reviewed with the login Claude Code already holds, so sign in from Claude Code first. sluice never refreshes that login: if it has expired, use the server in Claude Code, then review again. Tested on macOS only.
+- Servers on the older SSE transport aren't reviewed. Their output still counts as untrusted.
 - Default settings cost prompts: Claude Code asks before every MCP call and network request until you trust servers.
 
 ## References
