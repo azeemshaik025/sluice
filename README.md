@@ -53,12 +53,8 @@ With default settings, Claude Code asks before every MCP call and network reques
 
 ## References
 
-- Invariant Labs, [MCP Security Notification: Tool Poisoning Attacks](https://invariantlabs.ai/blog/mcp-security-notification), 2025.
-- Simon Willison, [Model Context Protocol has prompt injection security problems](https://simonwillison.net/2025/Apr/9/mcp-prompt-injection/), 2025.
+- Invariant Labs, [MCP Security Notification: Tool Poisoning Attacks](https://invariantlabs.ai/blog/mcp-security-notification), 2025. The attack.
 - Costa et al., [Securing AI Agents with Information-Flow Control](https://arxiv.org/abs/2505.23643) (FIDES), arXiv:2505.23643. The source of the taint gate and flow check.
-- Debenedetti et al., [Defeating Prompt Injections by Design](https://arxiv.org/abs/2503.18813) (CaMeL), arXiv:2503.18813.
-- Beurer-Kellner et al., [Design Patterns for Securing LLM Agents against Prompt Injections](https://arxiv.org/abs/2506.08837), arXiv:2506.08837.
-- Bhatt, Narajala, Habler, [ETDI: Mitigating Tool Squatting and Rug Pull Attacks in MCP](https://arxiv.org/abs/2506.01333), arXiv:2506.01333.
-- [Rethinking MCP Security: A Large-Scale Study of Runtime MCP Servers and Security Scanner Reliability](https://arxiv.org/abs/2607.11086), arXiv:2607.11086.
-- OWASP, [MCP Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet.html).
+- [Rethinking MCP Security: A Large-Scale Study of Runtime MCP Servers and Security Scanner Reliability](https://arxiv.org/abs/2607.11086), arXiv:2607.11086. Why detection alone isn't enough.
+- OWASP, [MCP Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet.html). Pinning and consent before starting a server.
 - Review checks borrowed from [MCP-Shield](https://github.com/riseandignite/mcp-shield) and [Snyk Agent Scan](https://github.com/snyk/agent-scan).
