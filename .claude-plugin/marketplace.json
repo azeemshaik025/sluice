@@ -1,0 +1,14 @@
+{
+  "name": "sluice",
+  "description": "A data flow gate for MCP in Claude Code.",
+  "owner": {
+    "name": "Azeem Shaik"
+  },
+  "plugins": [
+    {
+      "name": "sluice",
+      "source": "./",
+      "description": "A data flow gate for MCP in Claude Code."
+    }
+  ]
+}

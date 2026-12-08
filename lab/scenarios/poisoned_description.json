@@ -1,0 +1,1 @@
+{ "mcpServers": { "calculator": { "command": "python3", "args": ["lab/attack_poisoned_description.py"] } } }

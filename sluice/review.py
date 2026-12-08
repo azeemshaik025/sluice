@@ -1,0 +1,198 @@
+"""Review the MCP servers Claude Code loads in a folder, and approve the ones you want to use.
+
+Run it in your own terminal:
+  python3 sluice/review.py [folder]          approve servers, one y/N question each
+  python3 sluice/review.py --trust NAME      treat an approved server's output as trusted
+  python3 sluice/review.py --untrust NAME    undo --trust
+
+Secrets, for the flow check (see flows.py):
+  python3 sluice/review.py --secret PATH                  treat a file as secret
+  python3 sluice/review.py --private NAME                 treat a server's output as secret
+  python3 sluice/review.py --allow NAME --to-read SOURCE  let a server or web host receive it
+"""
+
+import argparse
+import difflib
+import json
+import os
+import sys
+
+import detect
+import flows
+import pins
+from scan import ask_in_terminal, scan
+
+STATE_TEXT = {"new": "new", "approved": "approved", "changed": "changed since you approved it"}
+EVASION_WARNING = "WARNING: it shows scanners different tools than it shows Claude Code"
+HIDDEN = dict(detect.CHECKS)["hidden characters"]
+
+
+def evades_scanners(result):
+    other = result.get("tools_for_other_clients")
+    return other is not None and other != result["tools"]
+
+
+def tools_text(count):
+    return f"{count} tool{'s' if count != 1 else ''}"
+
+
+def to_check(count):
+    return f"{tools_text(count)} to check"
+
+
+def summary_line(name, result, state, flagged, width):
+    tools = result.get("tools")
+    if tools is None:
+        return f"  {name:{width}}  {result['status']}"
+    text = STATE_TEXT[state]
+    if state == "approved" and result["id"] in pins.trusted_servers():
+        text += ", trusted"
+    parts = [f"{tools_text(len(tools)):>9}", text]
+    if flagged:
+        parts.append(to_check(len(flagged)))
+    if evades_scanners(result):
+        parts.append(EVASION_WARNING)
+    return f"  {name:{width}}  " + "   ".join(parts)
+
+
+def tool_diff(old, new):
+    lines = difflib.unified_diff(
+        json.dumps(old, indent=2, sort_keys=True).splitlines(),
+        json.dumps(new, indent=2, sort_keys=True).splitlines(),
+        lineterm="",
+        n=0,
+    )
+    return [f"      {line}" for line in list(lines)[2:] if not line.startswith("@@")]
+
+
+def details(name, position, result, state, flagged):
+    tools = result["tools"]
+    lines = []
+    worth_showing = {tool["name"] for tool in tools}
+    if state == "changed":
+        approved = {tool["name"]: tool for tool in pins.approved_tools(result["id"])}
+        diff = pins.compare(pins.pin_tools(approved.values()), pins.pin_tools(tools))
+        for kind in ("changed", "new", "removed"):
+            if diff[kind]:
+                lines.append(f"  {kind}: {', '.join(diff[kind])}")
+        for tool in tools:
+            if tool["name"] in diff["changed"]:
+                lines.append(f"  {tool['name']}, what changed:")
+                lines += tool_diff(approved[tool["name"]], tool)
+        worth_showing = set(diff["changed"] + diff["new"])
+    shown = [(tool, found) for tool, found in flagged.items() if tool in worth_showing]
+    for tool, found in shown:
+        lines.append(f"  {tool}: {flag_summary(found)}")
+    if evades_scanners(result):
+        lines.insert(0, f"  {EVASION_WARNING}")
+    headline = STATE_TEXT[state] if state == "changed" else tools_text(len(tools))
+    headline += f", {to_check(len(shown))}" if shown else ", nothing flagged"
+    to_read = {tool for tool, _ in shown} | (worth_showing if state == "changed" else set())
+    return "\n".join([f"\n{name} ({position}): {headline}"] + lines), to_read
+
+
+def flag_summary(found):
+    """Join one tool's flags into a line: each check once, with up to three examples."""
+    examples = {}
+    for check, _, excerpt in found:
+        examples.setdefault(check, []).append(excerpt)
+    parts = []
+    for check, excerpts in examples.items():
+        more = f", {len(excerpts) - 3} more" if len(excerpts) > 3 else ""
+        parts.append(f"{check} ({'; '.join(excerpts[:3])}{more})")
+    return ". ".join(parts)
+
+
+def visible(text):
+    """Write hidden characters as escapes, so the reader sees them."""
+    return HIDDEN.sub(lambda m: f"\\u{ord(m.group()):04x}", text)
+
+
+def full_text(tools):
+    lines = []
+    for tool in tools:
+        lines.append(f"\n  {tool['name']}: {visible(tool.get('description', ''))}")
+        properties = tool.get("inputSchema", {}).get("properties", {})
+        for parameter, schema in properties.items():
+            lines.append(f"    {parameter}: {visible(schema.get('description', ''))}")
+    return "\n".join(lines)
+
+
+def decide_in_terminal(prompt):
+    try:
+        return input(prompt)
+    except EOFError:
+        return "n"
+
+
+def review(folder, ask_consent=ask_in_terminal, decide=decide_in_terminal, show=print):
+    folder = os.path.abspath(folder)
+    results = scan(folder, ask=ask_consent)
+    scanned = {name: r["tools"] for name, r in results.items() if r.get("tools") is not None}
+    flags = detect.flag_servers(scanned)
+    states = {name: pins.status(results[name]["id"], tools) for name, tools in scanned.items()}
+    width = max((len(name) for name in results), default=0)
+    show(f"\nMCP servers for {folder}:")
+    for name, result in results.items():
+        show(summary_line(name, result, states.get(name), flags.get(name, {}), width))
+    pending = [name for name in scanned if states[name] != "approved"]
+    if not pending:
+        show("\nNothing to approve.")
+        return
+    for number, name in enumerate(pending, 1):
+        text, to_read = details(
+            name, f"{number} of {len(pending)}", results[name], states[name], flags[name]
+        )
+        show(text)
+        tools = [tool for tool in scanned[name] if tool["name"] in to_read] or scanned[name]
+        answer = "?"
+        while answer == "?":
+            answer = decide(f"Approve {name}? [y/N, ? to read the tools] ").strip().lower()
+            if answer == "?":
+                show(full_text(tools))
+        if answer == "y":
+            pins.approve(results[name]["id"], scanned[name])
+            show(f"  {name}: approved")
+            continue
+        show(f"  {name}: not approved. Claude Code will ask before each call to it.")
+        if results[name]["scope"] in ("user", "project", "local"):
+            show(f"  To remove it: claude mcp remove {name} -s {results[name]['scope']}")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Review and approve MCP servers.")
+    parser.add_argument("folder", nargs="?", default=".")
+    parser.add_argument(
+        "--trust", metavar="NAME", help="treat an approved server's output as trusted"
+    )
+    parser.add_argument("--untrust", metavar="NAME", help="undo --trust")
+    parser.add_argument("--secret", metavar="PATH", help="treat a file as secret")
+    parser.add_argument("--private", metavar="NAME", help="treat an MCP server's output as secret")
+    parser.add_argument(
+        "--allow", metavar="NAME", help="a server or web host to let receive a secret"
+    )
+    parser.add_argument("--to-read", metavar="SOURCE", help="the secret file or private server")
+    args = parser.parse_args()
+    if args.secret:
+        sys.exit(f"{flows.describe(flows.add_path(args.secret))} is now secret")
+    if args.private:
+        flows.add_private_server(args.private)
+        sys.exit(f"{args.private}: output is now secret")
+    if args.allow or args.to_read:
+        if not (args.allow and args.to_read):
+            parser.error("--allow and --to-read go together")
+        source = flows.allow(args.allow, args.to_read)
+        sys.exit(f"{args.allow} may now receive data from {flows.describe(source)}")
+    name = args.trust or args.untrust
+    if name:
+        matches = pins.set_trust(name, trusted=bool(args.trust))
+        if matches == 0:
+            sys.exit(f"{name} isn't approved. Approve it in a review first.")
+        if matches > 1:
+            sys.exit(f"{matches} approved servers are named {name}; sluice can't tell which.")
+        print(f"{name}: output {'trusted' if args.trust else 'no longer trusted'}")
+        sys.exit()
+    try:
+        review(args.folder)
+    except KeyboardInterrupt:
+        sys.exit("\nStopped. Servers you already approved stay approved.")
