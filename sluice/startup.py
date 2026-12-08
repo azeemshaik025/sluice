@@ -13,10 +13,9 @@ import json
 import os
 import sys
 
-import logins
 import pins
 from gate import taint
-from scan import find_servers, scan, server_ids, unreadable_servers
+from scan import scan, server_ids, unreadable_servers
 
 
 def report(folder, session_id=None, strict=False):
@@ -28,15 +27,8 @@ def report(folder, session_id=None, strict=False):
     states = {
         name: pins.status(server) for name, server in servers.items() if name not in unreadable
     }
-    # A server waiting for a login in Claude Code isn't connected, so its tools aren't in context.
-    waiting = {
-        pins.key(name)
-        for name, found in find_servers(folder).items()
-        if "url" in found["config"] and logins.signed_out(found["config"]["url"])
-    }
-    untrusted = sorted(
-        name for name, server in servers.items() if server not in trusted and name not in waiting
-    )
+    # A server waiting for a login counts too: signing in mid-session puts its tools in context.
+    untrusted = sorted(name for name, server in servers.items() if server not in trusted)
     if strict and untrusted:
         source = f"tool descriptions from MCP servers you haven't trusted ({', '.join(untrusted)})"
         taint({"session_id": session_id}, source)

@@ -145,9 +145,9 @@ try:
     assert gate_decision("Bash", curl, session="s2") is None
     assert startup.report(folder, "s3", strict=True) == {
         "systemMessage": "sluice: strict mode: Claude will ask before sending data out "
-        "(3 untrusted servers)."
+        "(4 untrusted servers)."
     }
-    assert "MCP servers you haven't trusted (calculator, facts, remote)" in gate_decision(
+    assert "MCP servers you haven't trusted (calculator, facts, linear, remote)" in gate_decision(
         "Bash", curl, session="s3"
     )
     # The hook's default: strict unless the plugin option says false.

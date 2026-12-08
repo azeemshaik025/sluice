@@ -6,6 +6,7 @@ Run: python3 tests/test_scan.py
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -209,6 +210,37 @@ try:
     # A redirect could carry the token to another host, so it fails instead.
     assert status["moved"].startswith("could not read its tools: HTTP Error 302"), status["moved"]
     assert not any("account-token" in str(headers) for headers in seen.values())
+    # A token travels only over HTTPS, or to this machine.
+    assert scan.may_get_token("https://mcp.linear.app/mcp")
+    assert scan.may_get_token(f"{base}/secure")
+    assert not scan.may_get_token("http://mcp.example.com/mcp")
+
+    # On macOS without the credentials file, logins come from the Keychain, through `security`.
+    # A fake `security` stands in, so the test never reads the real Keychain.
+    if sys.platform == "darwin":
+        keychain = os.path.join(home, "keychain")
+        os.makedirs(os.path.join(keychain, "bin"))
+        fake = os.path.join(keychain, "bin", "security")
+        with open(fake, "w") as f:
+            f.write(
+                '#!/bin/sh\n[ "$1 $3 $4" = "find-generic-password Claude Code-credentials -w" ]'
+                ' && cat "$(dirname "$0")/../item.json"\n'
+            )
+        os.chmod(fake, 0o755)
+        shutil.copy(
+            os.path.join(home, ".claude", ".credentials.json"), os.path.join(keychain, "item.json")
+        )
+        read = subprocess.run(
+            [sys.executable, "-c", "import json, logins; print(json.dumps(logins.mcp_logins()))"],
+            cwd=os.path.join(REPO, "sluice"),
+            env=dict(os.environ, HOME=keychain, PATH=f"{keychain}/bin:{os.environ['PATH']}"),
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        from_keychain = json.loads(read.stdout)
+        assert sorted(from_keychain) == ["expired|2", "moved|4", "secure|1", "waiting|3"]
+        assert "account-token" not in read.stdout, "the account login is dropped"
 
     # With consent every local server is listed; consent is remembered.
     asked = []

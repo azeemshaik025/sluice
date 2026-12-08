@@ -35,7 +35,7 @@ sluice doesn't try to spot every injection. It controls where data can go once C
 
 Strict mode, on by default, turns on the taint gate from the start of a session, because tool descriptions are in Claude's context before any tool runs.
 
-sluice runs locally, calls no model, and sends nothing off your machine.
+sluice runs locally and calls no model. The only requests it makes are to the MCP servers you configured, to read their tools, using the login Claude Code already holds for each one.
 
 ## Install
 

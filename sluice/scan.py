@@ -22,7 +22,7 @@ PROTOCOL_VERSION = "2025-06-18"
 # ponytail: the version is fixed; a server keyed on the exact version would still fool the scan.
 CLAUDE_CODE_CLIENT = {"name": "claude-code", "title": "Claude Code", "version": "2.1.337"}
 NEUTRAL_CLIENT = {"name": "sluice-scan", "version": "0.1.0"}
-LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}  # a login token may go to these over plain HTTP
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 TIMEOUT_SECONDS = 30  # per listing; a first `npx` run downloads the package
 
 
@@ -194,6 +194,12 @@ class RefuseRedirects(urllib.request.HTTPRedirectHandler):
 OPENER = urllib.request.build_opener(RefuseRedirects)
 
 
+def may_get_token(url):
+    """Return True if a login token may go to this URL: over HTTPS, or to this machine."""
+    parsed = urllib.parse.urlparse(url)
+    return parsed.scheme == "https" or parsed.hostname in LOCAL_HOSTS
+
+
 def list_http(config, client, folder):
     """Streamable HTTP: JSON-RPC over POST; the reply is JSON or a server-sent event stream.
 
@@ -203,8 +209,7 @@ def list_http(config, client, folder):
     problem = None
     if not any(header.lower() == "authorization" for header in login):
         token, problem = logins.token_for(config["url"])
-        url = urllib.parse.urlparse(config["url"])
-        if token and (url.scheme == "https" or url.hostname in LOCAL_HOSTS):
+        if token and may_get_token(config["url"]):
             login["Authorization"] = f"Bearer {token}"
     session = {}
 
