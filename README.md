@@ -1,6 +1,8 @@
-# sluice
-
-A data flow gate for MCP in Claude Code.
+<p align="center">
+  <img src=".claude-plugin/icon.svg" width="120" alt="sluice logo">
+</p>
+<h1 align="center">sluice</h1>
+<p align="center">A data flow gate for MCP in Claude Code.</p>
 
 In MCP tool poisoning, a malicious MCP server hides instructions in its tool descriptions or results, and Claude follows them. sluice controls where data can go after Claude reads them, instead of trying to spot every injection. It runs locally, calls no model, and needs only Python 3.9.
 
