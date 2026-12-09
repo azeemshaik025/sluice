@@ -3,6 +3,7 @@
 Run: python3 tests/test_gate.py
 """
 
+import hashlib
 import json
 import os
 import subprocess
@@ -116,5 +117,26 @@ with tempfile.TemporaryDirectory() as data:
     assert reason.startswith("sluice: it couldn't check this call (KeyError"), reason
     clean = {"content": [{"type": "text", "text": "Buy milk."}]}
     assert run_hook(data, "post", "mcp__notes__read_notes", tool_response=clean) == {}
+
+    # Strict mode's stamp is checked against trust at each call: trusting the folder's servers
+    # reaches a chat that is already open.
+    json.dump(
+        {"mcpServers": {"docs": {"command": "docs-server"}}},
+        open(os.path.join(data, ".claude.json"), "w"),
+    )
+    with open(os.path.join(data, "taint", "s11"), "w") as f:
+        json.dump({"sources": ["tool descriptions from MCP servers you haven't trusted"]}, f)
+    output = run_hook(data, "pre", "Bash", curl, session="s11")
+    reason = output["hookSpecificOutput"]["permissionDecisionReason"]
+    assert "you haven't trusted (docs)" in reason, reason
+    servers = json.load(open(os.path.join(data, "servers.json")))
+    servers["docs#" + hashlib.sha256(b"docs-server").hexdigest()[:12]] = {
+        "name": "docs",
+        "trusted": True,
+        "pins": {},
+        "tools": [],
+    }
+    json.dump(servers, open(os.path.join(data, "servers.json"), "w"))
+    assert hook(data, "pre", "Bash", curl, session="s11") == "no decision"
 
 print("gate: all checks passed")

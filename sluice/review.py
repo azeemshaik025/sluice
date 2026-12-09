@@ -1,4 +1,4 @@
-"""Review the MCP servers Claude Code loads in a folder, and approve the ones you want to use.
+"""Review the MCP servers Claude Code loads in every folder, and approve the ones you want.
 
 Run it in your own terminal; --help lists the options.
 """
@@ -115,14 +115,41 @@ def full_text(tools):
     return "\n".join(lines)
 
 
+def short(folder):
+    home = os.path.expanduser("~")
+    return "~" + folder[len(home) :] if folder.startswith(home + os.sep) else folder
+
+
+def known_folders(folder):
+    """Return this folder, then every other folder Claude Code keeps settings for."""
+    projects = pins.load(os.path.expanduser("~/.claude.json")).get("projects", {})
+    return [folder] + [other for other in projects if other != folder and os.path.isdir(other)]
+
+
+def scan_all(folder, ask_consent):
+    """Scan every known folder once per server, so one review covers every chat.
+
+    A folder's own servers from another folder are labelled with it, since two folders can each
+    have a server with the same name.
+    """
+    results, seen = {}, set()
+    for current in known_folders(folder):
+        for name, result in scan(current, ask=ask_consent, skip=seen).items():
+            seen.add(result["id"])
+            elsewhere = current != folder and result["scope"] in ("project", "local")
+            label = f"{name} (in {short(current)})" if elsewhere else name
+            results[label] = dict(result, name=name, folder=current)
+    return results
+
+
 def review(folder, ask_consent=ask_in_terminal, decide=answer, show=print):
     folder = os.path.abspath(folder)
-    results = scan(folder, ask=ask_consent)
+    results = scan_all(folder, ask_consent)
     scanned = {name: r["tools"] for name, r in results.items() if r.get("tools") is not None}
     flags = detect.flag_servers(scanned)
     states = {name: pins.status(results[name]["id"], tools) for name, tools in scanned.items()}
     width = max((len(name) for name in results), default=0)
-    show(f"\nMCP servers for {folder}:")
+    show("\nMCP servers in your Claude Code folders:")
     for name, result in results.items():
         show(summary_line(name, result, states.get(name), flags.get(name, {}), width))
     pending = [name for name in scanned if states[name] != "approved"]
@@ -162,7 +189,9 @@ def review(folder, ask_consent=ask_in_terminal, decide=answer, show=print):
             continue
         show(f"  {name}: not approved. Claude Code will ask before each call to it.")
         if results[name]["scope"] in ("user", "project", "local"):
-            show(f"  To remove it: claude mcp remove {name} -s {results[name]['scope']}")
+            result = results[name]
+            where = "" if result["folder"] == folder else f", in {short(result['folder'])}"
+            show(f"  To remove it: claude mcp remove {result['name']} -s {result['scope']}{where}")
     for name in undecided:
         show(f"\n{name}: approved earlier")
         answered_yes |= ask_trust(name, results[name]["id"], decide, show)

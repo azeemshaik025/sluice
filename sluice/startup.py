@@ -31,8 +31,8 @@ def report(folder, session_id=None, strict=False):
     # A server waiting for a login counts too: signing in mid-session puts its tools in context.
     untrusted = sorted(name for name, server in servers.items() if server not in trusted)
     if strict and untrusted:
-        source = f"{STRICT_SOURCE} ({', '.join(untrusted)})"
-        taint({"session_id": session_id}, source)
+        # A marker: the gate checks which servers are untrusted at each call, not at this moment.
+        taint({"session_id": session_id}, STRICT_SOURCE)
     changed = [name for name, state in states.items() if state == "changed"]
     new = [name for name, state in states.items() if state == "new"]
     parts = [f"{name} changed its tools since you approved it" for name in changed]

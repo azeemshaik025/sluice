@@ -224,6 +224,23 @@ try:
     servers[ids["mail"]]["trusted"] = False
     pins.save(pins.SERVERS_FILE, servers)
     assert review.DONE not in run_review(["n"])
+    # One review covers every folder: another folder's own "mail" (a different server with the
+    # same name) is listed and asked about with its folder; the global mail isn't asked again.
+    other = os.path.realpath(tempfile.mkdtemp())
+    config = json.load(open(os.path.join(home, ".claude.json")))
+    local_mail = {"command": sys.executable, "args": [os.path.join(LAB, "benign_mail.py"), "x"]}
+    config["projects"] = {other: {"mcpServers": {"mail": local_mail}}}
+    json.dump(config, open(os.path.join(home, ".claude.json"), "w"))
+    shutil.rmtree(os.path.join(LAB, "logs"), ignore_errors=True)
+    output = run_review(["y", "n"])
+    assert f"mail (in {other}): approved" in output, output
+    # A global server is listed once per review (as Claude Code, then as a neutral client), not
+    # again for each folder.
+    log = os.path.join(LAB, "logs", "attack_poisoned_parameter.log")
+    assert open(log).read().count('"initialize"') == 2
+    assert "Approve mail? " not in output
+    assert pins.status(scan.server_ids(other)["mail"]) == "approved"
+    shutil.rmtree(other)
     print("review: all checks passed")
 finally:
     shutil.rmtree(home)

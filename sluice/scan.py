@@ -299,19 +299,23 @@ def consent_prompt(name, config, position):
     return "\n".join(lines + [f"{verb} it? [y/N] "])
 
 
-def scan(folder, ask=None, compare_clients=True):
+def scan(folder, ask=None, compare_clients=True, skip=()):
     """Return {name: {"scope", "id", "status", "tools", "tools_for_other_clients"}}.
 
     ask(name, config, position) -> bool is called before sluice first starts a stdio server or
     contacts an HTTP one; None means don't. A project's .mcp.json can name any command or URL,
     and an HTTP server may get your Claude Code login, so neither happens unasked.
-    compare_clients=False skips the second listing under a neutral name.
-    Every listing is recorded in last_scan.json.
+    compare_clients=False skips the second listing under a neutral name. Servers whose id is in
+    skip are left out. Every listing is recorded in last_scan.json.
     """
     folder = os.path.abspath(folder)
     consent_path = os.path.join(STATE_DIR, "consent.json")
     consent = pins.load(consent_path)
-    found_servers = sorted(find_servers(folder).items())
+    found_servers = sorted(
+        (name, found)
+        for name, found in find_servers(folder).items()
+        if pins.server_id(name, describe(found["config"])) not in skip
+    )
     to_ask = [
         name
         for name, found in found_servers

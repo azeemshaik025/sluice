@@ -63,6 +63,25 @@ def taint(event, source):
         save(taint_path(event), {"sources": sources + [source]})
 
 
+def current_taint(event):
+    """Return the session's taint, with strict mode's stamp checked against trust right now.
+
+    Strict mode stamps a chat when it starts. Once every server in the folder is trusted, the
+    stamp no longer counts, so trusting a server reaches chats that are already open.
+    """
+    sources = [s for s in taint_sources(event) if not s.startswith(STRICT_SOURCE)]
+    if len(sources) < len(taint_sources(event)):
+        trusted = trusted_servers()
+        untrusted = sorted(
+            name
+            for name, server in server_ids(event.get("cwd", ".")).items()
+            if server not in trusted
+        )
+        if untrusted:
+            sources.insert(0, f"{STRICT_SOURCE} ({', '.join(untrusted)})")
+    return sources
+
+
 def built_into_app(event):
     """Return True for an MCP server the app running Claude provides, not one from a config."""
     return (event.get("mcp_server") or {}).get("source") == "sdk"
@@ -136,7 +155,7 @@ def before_tool_use(event):
             f'python3 "{REVIEW_SCRIPT}" --allow {recipient} --to-read {to_read}'
         )
     # Trust covers reading a server, not sending to it: a trusted mail server still sends mail.
-    sources, sent_to = taint_sources(event), recipients(event)
+    sources, sent_to = current_taint(event), recipients(event)
     if not (sources and sent_to):
         return None
     reason = (
