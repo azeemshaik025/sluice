@@ -100,10 +100,7 @@ def record(event):
     before = session_secrets(event["session_id"])
     sources = sorted(set(before) | set(secrets_read(event)))
     if sources != before:
-        path = session_secrets_path(event["session_id"])
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w") as f:
-            json.dump({"sources": sources}, f)
+        save(session_secrets_path(event["session_id"]), {"sources": sources})
 
 
 def recipients(event):

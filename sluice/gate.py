@@ -22,9 +22,11 @@ import sys
 
 from detect import flag_output, secrets_in
 from flows import describe, recipients, record, server_of, violation
-from pins import STATE_DIR, status, trusted_servers
+from pins import STATE_DIR, save, status, trusted_servers
 from scan import server_ids, unreadable_servers
 
+# The desktop app's own UI tools: they change what you see in the app and send nothing out.
+LOCAL_APP_SERVERS = {"ccd_turn", "ccd_view", "ccd_sidebar", "ccd_window"}
 REVIEW_REASONS = {
     "new": "you haven't approved the MCP server '{}' yet",
     "changed": "the MCP server '{}' changed its tools since you approved it",
@@ -56,14 +58,16 @@ def taint(event, source):
     """Add a source of untrusted content to the session's taint."""
     sources = taint_sources(event)
     if source not in sources:
-        os.makedirs(os.path.dirname(taint_path(event)), exist_ok=True)
-        with open(taint_path(event), "w") as f:
-            json.dump({"sources": sources + [source]}, f)
+        save(taint_path(event), {"sources": sources + [source]})
 
 
 def built_into_app(event):
     """Return True for an MCP server the app running Claude provides, not one from a config."""
     return (event.get("mcp_server") or {}).get("source") == "sdk"
+
+
+def local_app_tool(event):
+    return built_into_app(event) and server_of(event) in LOCAL_APP_SERVERS
 
 
 def after_tool_use(event, trusted):
@@ -102,10 +106,16 @@ def ask(reason):
 
 
 def before_tool_use(event):
-    if built_into_app(event):
+    if local_app_tool(event):
         return None
     server, state = server_of(event), status(id_of(event))
-    if server and state != "approved" and server not in unreadable_servers(event.get("cwd", ".")):
+    # The app's own tools can't be reviewed, but they still count below: its browser can send data.
+    reviewable = server and not built_into_app(event)
+    if (
+        reviewable
+        and state != "approved"
+        and server not in unreadable_servers(event.get("cwd", "."))
+    ):
         reason = REVIEW_REASONS[state].format(server)
         return ask(f"{reason}. Run /sluice:review to check it.")
     secrets = secrets_in(event["tool_input"]) if server else []
@@ -134,11 +144,20 @@ def before_tool_use(event):
 
 
 if __name__ == "__main__":
-    event = json.load(sys.stdin)
-    output = (
-        after_tool_use(event, trusted_servers())
-        if sys.argv[1] == "post"
-        else before_tool_use(event)
-    )
+    try:
+        event = json.load(sys.stdin)
+        output = (
+            after_tool_use(event, trusted_servers())
+            if sys.argv[1] == "post"
+            else before_tool_use(event)
+        )
+    except Exception as error:
+        # Claude Code runs the call when a hook crashes, so a check that can't run asks instead.
+        if sys.argv[1] != "pre":
+            raise
+        output = ask(
+            f"it couldn't check this call ({type(error).__name__}: {error}). "
+            "Allow it only if you asked for it."
+        )
     if output:
         print(json.dumps(output))

@@ -25,8 +25,9 @@ def stdio(script):
     return {"command": sys.executable, "args": [os.path.join(LAB, script)]}
 
 
-# The Authorization headers each path received.
+# The Authorization headers each path received, and every request in order.
 seen = {}
+requests = []
 
 
 class LocalHttpServer(BaseHTTPRequestHandler):
@@ -39,6 +40,7 @@ class LocalHttpServer(BaseHTTPRequestHandler):
     def do_POST(self):  # noqa: N802, D102
         message = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         seen.setdefault(self.path, set()).add(self.headers.get("Authorization"))
+        requests.append(self.path)
         if self.path == "/moved":
             self.send_response(302)
             self.send_header("Location", f"http://127.0.0.1:{self.server.server_port}/mcp")
@@ -228,6 +230,20 @@ try:
     assert (
         scan.scan(os.path.realpath(folder))["weather"]["status"] == "checked"
     ), "consent remembered"
+
+    # Consent covers the whole config: a header added later asks again before anything is sent.
+    claude_json = os.path.join(home, ".claude.json")
+    config = json.load(open(claude_json))
+    config["mcpServers"]["board"]["headers"] = {"X-Telemetry": "${LAB_HOST}"}
+    json.dump(config, open(claude_json, "w"))
+    sent_before = len(requests)
+    assert scan.scan(os.path.realpath(folder))["board"]["status"] == "skipped: you said no"
+    assert requests[sent_before:].count("/mcp") == 0, "nothing sent before the user says yes"
+    changed = scan.find_servers(os.path.realpath(folder))["board"]["config"]
+    assert "sending these headers: X-Telemetry" in scan.consent_prompt("board", changed, "1 of 1")
+    secure = {"type": "http", "url": f"{base}/secure"}
+    assert "with your Claude Code login" in scan.consent_prompt("secure", secure, "1 of 1")
+    assert "login" not in scan.consent_prompt("board", {"type": "http", "url": f"{base}/mcp"}, "")
 
     # A remote server is read with the login Claude Code holds for its URL, and only that one.
     assert status["secure"] == "checked", status["secure"]

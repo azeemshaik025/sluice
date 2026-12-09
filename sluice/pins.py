@@ -42,9 +42,12 @@ def load(path):
 
 
 def save(path, data):
-    os.makedirs(STATE_DIR, exist_ok=True)
-    with open(path, "w") as f:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    # Write aside, then swap in, so a hook running at the same moment never reads half a file.
+    temporary = f"{path}.{os.getpid()}.tmp"
+    with open(temporary, "w") as f:
         json.dump(data, f, indent=2, sort_keys=True)
+    os.replace(temporary, path)
 
 
 def fingerprint(tool):

@@ -147,7 +147,8 @@ def describe(config):
 
 
 def consent_key(name, config):
-    return hashlib.sha256(json.dumps([name, describe(config)]).encode()).hexdigest()
+    # The whole config, so a new header, argument or environment variable asks again.
+    return hashlib.sha256(json.dumps([name, config], sort_keys=True).encode()).hexdigest()
 
 
 def list_stdio(config, client, folder):
@@ -281,16 +282,21 @@ def answer(prompt):
 
 
 def ask_in_terminal(name, config, position):
-    if "url" in config:
-        action, target, verb = "contact this server", config["url"], "Contact"
-    else:
-        action, verb = "run this", "Run"
-        target = " ".join([config["command"]] + config.get("args", []))
-    reply = answer(
-        f"\n{name} ({position}): sluice will {action} to read its tools:\n"
-        f"  {target}\n{verb} it? [y/N] "
-    )
-    return reply.strip().lower() == "y"
+    return answer(consent_prompt(name, config, position)).strip().lower() == "y"
+
+
+def consent_prompt(name, config, position):
+    action, verb = ("contact this server", "Contact") if "url" in config else ("run this", "Run")
+    lines = [
+        f"\n{name} ({position}): sluice will {action} to read its tools:",
+        f"  {describe(config)}",
+    ]
+    headers = sorted(config.get("headers", {}))
+    if headers:
+        lines.append(f"  sending these headers: {', '.join(headers)}")
+    elif "url" in config and logins.token_for(config["url"])[0] and may_get_token(config["url"]):
+        lines.append("  with your Claude Code login for this server")
+    return "\n".join(lines + [f"{verb} it? [y/N] "])
 
 
 def scan(folder, ask=None, compare_clients=True):
