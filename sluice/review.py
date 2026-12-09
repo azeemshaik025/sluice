@@ -121,7 +121,11 @@ def review(folder, ask_consent=ask_in_terminal, decide=answer, show=print):
     for name, result in results.items():
         show(summary_line(name, result, states.get(name), flags.get(name, {}), width))
     pending = [name for name in scanned if states[name] != "approved"]
-    if not pending:
+    # Servers approved before the review asked about trust get the question once.
+    undecided = [
+        name for name in scanned if name not in pending and trust_undecided(results, name)
+    ]
+    if not pending and not undecided:
         show("\nNothing to approve.")
         return
     for number, name in enumerate(pending, 1):
@@ -138,10 +142,33 @@ def review(folder, ask_consent=ask_in_terminal, decide=answer, show=print):
         if answer == "y":
             pins.approve(results[name]["id"], scanned[name])
             show(f"  {name}: approved")
+            if trust_undecided(results, name):
+                ask_trust(name, results[name]["id"], decide, show)
             continue
         show(f"  {name}: not approved. Claude Code will ask before each call to it.")
         if results[name]["scope"] in ("user", "project", "local"):
             show(f"  To remove it: claude mcp remove {name} -s {results[name]['scope']}")
+    for name in undecided:
+        show(f"\n{name}: approved earlier")
+        ask_trust(name, results[name]["id"], decide, show)
+
+
+def trust_undecided(results, name):
+    return pins.trust_undecided(results[name]["id"])
+
+
+def ask_trust(name, server, decide, show):
+    """Ask once whether to trust an approved server; strict mode asks in every chat until then."""
+    reply = decide(
+        f"Trust {name}? Then what it sends Claude no longer counts as untrusted, and strict "
+        "mode stops asking before data leaves because of it. [y/N] "
+    )
+    trusted = reply.strip().lower() == "y"
+    pins.decide_trust(server, trusted)
+    if trusted:
+        show(f"  {name}: trusted")
+    else:
+        show(f"  {name}: not trusted. In chats that load it, Claude Code asks before data leaves.")
 
 
 if __name__ == "__main__":

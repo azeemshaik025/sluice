@@ -93,9 +93,11 @@ def record_scan(server, tools):
 def approve(server, tools):
     """Approve these tools. Re-approving a changed server keeps its trust setting."""
     servers = load(SERVERS_FILE)
+    before = servers.get(server, {})
     servers[server] = {
         "name": server.split("#")[0],
-        "trusted": servers.get(server, {}).get("trusted", False),
+        "trusted": before.get("trusted", False),
+        "trust_decided": before.get("trust_decided", False),
         "pins": pin_tools(tools),
         "tools": tools,
     }
@@ -111,9 +113,20 @@ def set_trust(name, trusted):
     servers = load(SERVERS_FILE)
     matches = [server for server, entry in servers.items() if entry["name"] == key(name)]
     if len(matches) == 1:
-        servers[matches[0]]["trusted"] = trusted
-        save(SERVERS_FILE, servers)
+        decide_trust(matches[0], trusted)
     return len(matches)
+
+
+def decide_trust(server, trusted):
+    """Record the user's answer on trusting an approved server, so the review asks only once."""
+    servers = load(SERVERS_FILE)
+    servers[server].update(trusted=trusted, trust_decided=True)
+    save(SERVERS_FILE, servers)
+
+
+def trust_undecided(server):
+    entry = load(SERVERS_FILE).get(server, {})
+    return bool(entry) and not entry.get("trusted") and not entry.get("trust_decided")
 
 
 def approved_tools(server):

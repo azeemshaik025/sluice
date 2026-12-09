@@ -14,7 +14,7 @@ import os
 import sys
 
 import pins
-from gate import taint
+from gate import STRICT_SOURCE, taint
 from scan import scan, server_ids, unreadable_servers
 
 
@@ -30,7 +30,7 @@ def report(folder, session_id=None, strict=False):
     # A server waiting for a login counts too: signing in mid-session puts its tools in context.
     untrusted = sorted(name for name, server in servers.items() if server not in trusted)
     if strict and untrusted:
-        source = f"tool descriptions from MCP servers you haven't trusted ({', '.join(untrusted)})"
+        source = f"{STRICT_SOURCE} ({', '.join(untrusted)})"
         taint({"session_id": session_id}, source)
     changed = [name for name, state in states.items() if state == "changed"]
     new = [name for name, state in states.items() if state == "new"]

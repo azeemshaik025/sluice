@@ -48,6 +48,7 @@ claude plugin install sluice --marketplace azeemshaik025/sluice
 1. Start Claude Code. sluice lists the servers you haven't approved yet.
 2. Run `/sluice:review`. It prints a command; run it in your terminal.
 3. Answer each server with `y` or `n`, or `?` to read the flagged tools first.
+4. For each server you approve, say whether you trust it. Approval and trust apply to every chat. In strict mode, a chat asks before data leaves while it loads any server you haven't trusted.
 
 ```text
 blender (1 of 2): 26 tools, 1 tool to check

@@ -27,6 +27,7 @@ from scan import server_ids, unreadable_servers
 
 # The desktop app's own UI tools: they change what you see in the app and send nothing out.
 LOCAL_APP_SERVERS = {"ccd_turn", "ccd_view", "ccd_sidebar", "ccd_window"}
+STRICT_SOURCE = "tool descriptions from MCP servers you haven't trusted"
 REVIEW_REASONS = {
     "new": "you haven't approved the MCP server '{}' yet",
     "changed": "the MCP server '{}' changed its tools since you approved it",
@@ -137,10 +138,13 @@ def before_tool_use(event):
     sources, sent_to = taint_sources(event), recipients(event)
     if not (sources and sent_to):
         return None
-    return ask(
+    reason = (
         f"this session has read {' and '.join(sources)}, and this call sends data to "
         f"{', '.join(repr(r) for r in sent_to)}. Allow it only if you asked for it."
     )
+    if any(source.startswith(STRICT_SOURCE) for source in sources):
+        reason += " To stop this in every chat, trust the servers you rely on in /sluice:review."
+    return ask(reason)
 
 
 if __name__ == "__main__":

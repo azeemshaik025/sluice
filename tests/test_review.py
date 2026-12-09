@@ -29,7 +29,10 @@ def stdio(script):
 def run_review(answers):
     output, script = [], iter(answers)
     review.review(
-        folder, ask_consent=lambda *_: True, decide=lambda _: next(script), show=output.append
+        folder,
+        ask_consent=lambda *_: True,
+        decide=lambda prompt: output.append(prompt) or next(script),
+        show=output.append,
     )
     return "\n".join(output)
 
@@ -89,7 +92,9 @@ try:
     assert gate_decision("mcp__remote__post") is None
 
     # First review: read the calculator's flagged tool, say no to it, yes to facts and mail.
-    output = run_review(["?", "n", "y", "y"])
+    # Approving asks about trust once: facts and mail stay untrusted here.
+    output = run_review(["?", "n", "y", "n", "y", "n"])
+    assert "Trust facts? Then what it sends Claude no longer counts as untrusted" in output
     assert "calculator     1 tool   new   1 tool to check" in output, output
     assert "calculator (1 of 3): 1 tool, 1 tool to check" in output, output
     assert "add: asks for a file's contents (" in output
@@ -132,7 +137,9 @@ try:
     )
 
     # The next review asks about the calculator again and shows what changed in facts.
-    output = run_review(["y", "y"])
+    # Re-approving facts doesn't ask about trust again: that was answered.
+    output = run_review(["y", "n", "y"])
+    assert output.count("Trust ") == 1, output
     assert "facts (2 of 2): changed since you approved it, 1 tool to check" in output, output
     assert "changed: get_fact" in output
     assert (
@@ -172,6 +179,18 @@ try:
     assert review.EVASION_WARNING in review.summary_line("calculator", lying, "new", {}, 10)
     honest = dict(lying, tools_for_other_clients=lying["tools"])
     assert review.EVASION_WARNING not in review.summary_line("calculator", honest, "new", {}, 10)
+    assert "To stop this in every chat, trust the servers you rely on" in gate_decision(
+        "Bash", curl, session="s3"
+    )
+
+    # A server approved before the review asked about trust gets the question once.
+    servers = pins.load(pins.SERVERS_FILE)
+    servers[ids["facts"]].pop("trust_decided")
+    pins.save(pins.SERVERS_FILE, servers)
+    output = run_review(["y"])
+    assert "facts: approved earlier" in output and "facts: trusted" in output, output
+    assert ids["facts"] in pins.trusted_servers()
+    assert "Nothing to approve." in run_review([])
     print("review: all checks passed")
 finally:
     shutil.rmtree(home)
