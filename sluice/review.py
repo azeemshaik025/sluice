@@ -15,6 +15,11 @@ import pins
 from scan import answer, ask_in_terminal, scan
 
 CHANGED = "changed since you approved it"
+# Strict mode stamps a chat when it starts, so answers given now reach new chats.
+DONE = (
+    "\nDone. New chats follow these answers. Chats already open may keep asking before data "
+    "leaves: start a new chat to clear that."
+)
 EVASION_WARNING = "WARNING: it shows scanners different tools than it shows Claude Code"
 HIDDEN = dict(detect.CHECKS)["hidden characters"]
 
@@ -128,6 +133,7 @@ def review(folder, ask_consent=ask_in_terminal, decide=answer, show=print):
     if not pending and not undecided:
         show("\nNothing to approve.")
         return
+    answered_yes = False
     for number, name in enumerate(pending, 1):
         text, to_read = details(
             name, f"{number} of {len(pending)}", results[name], states[name], flags[name]
@@ -142,6 +148,7 @@ def review(folder, ask_consent=ask_in_terminal, decide=answer, show=print):
         if answer == "y":
             pins.approve(results[name]["id"], scanned[name])
             show(f"  {name}: approved")
+            answered_yes = True
             if trust_undecided(results, name):
                 ask_trust(name, results[name]["id"], decide, show)
             continue
@@ -150,7 +157,9 @@ def review(folder, ask_consent=ask_in_terminal, decide=answer, show=print):
             show(f"  To remove it: claude mcp remove {name} -s {results[name]['scope']}")
     for name in undecided:
         show(f"\n{name}: approved earlier")
-        ask_trust(name, results[name]["id"], decide, show)
+        answered_yes |= ask_trust(name, results[name]["id"], decide, show)
+    if answered_yes:
+        show(DONE)
 
 
 def trust_undecided(results, name):
@@ -169,6 +178,7 @@ def ask_trust(name, server, decide, show):
         show(f"  {name}: trusted")
     else:
         show(f"  {name}: not trusted. In chats that load it, Claude Code asks before data leaves.")
+    return trusted
 
 
 if __name__ == "__main__":

@@ -95,6 +95,7 @@ try:
     # Approving asks about trust once: facts and mail stay untrusted here.
     output = run_review(["?", "n", "y", "n", "y", "n"])
     assert "Trust facts? Then what it sends Claude no longer counts as untrusted" in output
+    assert output.endswith(review.DONE), output[-300:]
     assert "calculator     1 tool   new   1 tool to check" in output, output
     assert "calculator (1 of 3): 1 tool, 1 tool to check" in output, output
     assert "add: asks for a file's contents (" in output
@@ -190,7 +191,14 @@ try:
     output = run_review(["y"])
     assert "facts: approved earlier" in output and "facts: trusted" in output, output
     assert ids["facts"] in pins.trusted_servers()
-    assert "Nothing to approve." in run_review([])
+    nothing = run_review([])
+    assert "Nothing to approve." in nothing and review.DONE not in nothing
+    # Saying no to everything changes nothing, so there's nothing to tell.
+    servers = pins.load(pins.SERVERS_FILE)
+    servers[ids["mail"]].pop("trust_decided")
+    servers[ids["mail"]]["trusted"] = False
+    pins.save(pins.SERVERS_FILE, servers)
+    assert review.DONE not in run_review(["n"])
     print("review: all checks passed")
 finally:
     shutil.rmtree(home)
