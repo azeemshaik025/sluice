@@ -43,6 +43,18 @@ sluice runs locally and calls no model. The only requests it makes are to the MC
 claude plugin install sluice --marketplace azeemshaik025/sluice
 ```
 
+It needs `python3` (3.9 or later) on your `PATH`. The install may say "1 userConfig option not yet set": that option is strict mode, and it is on until you turn it off.
+
+To remove it, uninstall the plugin and delete the folder that holds your answers:
+
+```bash
+claude plugin uninstall sluice@sluice
+```
+
+```bash
+rm -rf ~/.sluice
+```
+
 ## Quick start
 
 1. Start Claude Code. sluice lists the servers you haven't approved yet.
@@ -86,9 +98,14 @@ The attacks and how to run them: [lab/README.md](lab/README.md). Every run: [lab
 - A poisoned server you approved, with strict mode off, can still steer Claude when no secret is involved.
 - Network access sluice doesn't recognise gets through, such as `python -c` or DNS lookups.
 - Tools built into the app running Claude can't be reviewed. In a tainted session they still ask before sending data, the desktop app's browser included; only its own task list and window tools are exempt.
-- A remote server that needs a login is reviewed with the login Claude Code already holds, so sign in from Claude Code first. sluice never refreshes that login: if it has expired, use the server in Claude Code, then review again. Tested on macOS only.
+- A remote server that needs a login is reviewed with the login Claude Code already holds, so sign in from Claude Code first. sluice never refreshes that login: if it has expired, use the server in Claude Code, then review again. A server sluice can't read yet can still be trusted unseen in the review; it's reviewed once sluice can read it. Tested on macOS only.
 - Servers on the older SSE transport aren't reviewed. Their output still counts as untrusted.
 - Default settings cost prompts: Claude Code asks before every MCP call and network request until every server in the session is trusted.
+- Strict mode applies to new chats. Chats open before you installed sluice, or reopened after a restart, keep running as before; `/clear` starts a chat afresh.
+- Claude Code tools other than web requests, network commands and MCP calls aren't gated, such as publishing an artifact or sending a notification.
+- In `claude -p`, an ask is a refusal: with strict mode on, MCP calls and network requests fail until every server is trusted.
+- After updating sluice, open chats keep the old version until you run `/reload-plugins` or restart Claude Code.
+- Tested on macOS only. Linux should work; Windows is untested.
 
 ## References
 

@@ -130,7 +130,15 @@ def review(folder, ask_consent=ask_in_terminal, decide=answer, show=print):
     undecided = [
         name for name in scanned if name not in pending and trust_undecided(results, name)
     ]
-    if not pending and not undecided:
+    # Servers sluice can't read (no login yet, SSE) would keep strict mode on for good, so the
+    # user decides about them once, unseen.
+    unreadable = [
+        name
+        for name, result in results.items()
+        if (result["status"] or "").startswith("not checked")
+        and pins.status(result["id"]) == "new"
+    ]
+    if not pending and not undecided and not unreadable:
         show("\nNothing to approve.")
         return
     answered_yes = False
@@ -158,6 +166,19 @@ def review(folder, ask_consent=ask_in_terminal, decide=answer, show=print):
     for name in undecided:
         show(f"\n{name}: approved earlier")
         answered_yes |= ask_trust(name, results[name]["id"], decide, show)
+    for name in unreadable:
+        show(f"\n{name}: {results[name]['status']}")
+        # Approved with no tools: once sluice can read it, its tools differ, so the trust is
+        # suspended until a real review.
+        pins.approve(results[name]["id"], [])
+        reply = decide(
+            f"Trust {name} anyway? sluice hasn't seen its tools, and will ask for a review "
+            "once it can read them. [y/N] "
+        )
+        trusted = reply.strip().lower() == "y"
+        pins.decide_trust(results[name]["id"], trusted)
+        show(f"  {name}: {'trusted until sluice can read it' if trusted else 'not trusted'}")
+        answered_yes |= trusted
     if answered_yes:
         show(DONE)
 

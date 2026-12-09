@@ -27,6 +27,7 @@ from scan import server_ids, unreadable_servers
 
 # The desktop app's own UI tools: they change what you see in the app and send nothing out.
 LOCAL_APP_SERVERS = {"ccd_turn", "ccd_view", "ccd_sidebar", "ccd_window"}
+REVIEW_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "review.py")
 STRICT_SOURCE = "tool descriptions from MCP servers you haven't trusted"
 REVIEW_REASONS = {
     "new": "you haven't approved the MCP server '{}' yet",
@@ -132,7 +133,7 @@ def before_tool_use(event):
         return ask(
             f"this session has read a secret ({describe(source)}), and this call sends data to "
             f"'{recipient}', which isn't allowed to read it. To allow it from now on: "
-            f"review.py --allow {recipient} --to-read {to_read}"
+            f'python3 "{REVIEW_SCRIPT}" --allow {recipient} --to-read {to_read}'
         )
     # Trust covers reading a server, not sending to it: a trusted mail server still sends mail.
     sources, sent_to = taint_sources(event), recipients(event)

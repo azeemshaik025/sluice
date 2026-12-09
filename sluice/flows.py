@@ -31,8 +31,12 @@ SENSITIVE_PATHS = [
     "*.key",
     "*/id_rsa*",
     "*/id_ed25519*",
-    "*credentials*",
+    "*/credentials",
+    "*/credentials.json",
+    "*/.git-credentials",
 ]
+# Committed templates of secret files, which Claude reads all the time while coding.
+TEMPLATES = ["*.example", "*.sample", "*.template", "*.dist"]
 # ponytail: common network tools only; `python -c` and DNS lookups get through.
 NETWORK_COMMAND = re.compile(
     r"\b(curl|wget|nc|ncat|netcat|telnet|ssh|scp|sftp|rsync|ftp)\b|\bgit\s+push\b"
@@ -55,8 +59,10 @@ def load_flows():
 def secret_path(path, cwd):
     """Return the absolute path if it is a secret, else None."""
     absolute = os.path.normpath(os.path.join(cwd, os.path.expanduser(path)))
-    patterns = [os.path.expanduser(p) for p in SENSITIVE_PATHS] + load_flows()["paths"]
-    return absolute if any(fnmatch.fnmatch(absolute, p) for p in patterns) else None
+    built_in = any(fnmatch.fnmatch(absolute, os.path.expanduser(p)) for p in SENSITIVE_PATHS)
+    template = any(fnmatch.fnmatch(absolute, p) for p in TEMPLATES)
+    marked = any(fnmatch.fnmatch(absolute, p) for p in load_flows()["paths"])
+    return absolute if (built_in and not template) or marked else None
 
 
 def server_of(event):

@@ -93,7 +93,9 @@ try:
 
     # First review: read the calculator's flagged tool, say no to it, yes to facts and mail.
     # Approving asks about trust once: facts and mail stay untrusted here.
-    output = run_review(["?", "n", "y", "n", "y", "n"])
+    # Then the 2 servers it can't read (linear, remote) are asked about once: no to both here.
+    output = run_review(["?", "n", "y", "n", "y", "n", "n", "n"])
+    assert "Trust remote anyway? sluice hasn't seen its tools" in output, output
     assert "Trust facts? Then what it sends Claude no longer counts as untrusted" in output
     assert output.endswith(review.DONE), output[-300:]
     assert "calculator     1 tool   new   1 tool to check" in output, output
@@ -163,17 +165,30 @@ try:
     assert "MCP servers you haven't trusted (calculator, facts, linear, remote)" in gate_decision(
         "Bash", curl, session="s3"
     )
-    # The hook's default: strict unless the plugin option says false.
-    for session, setting in (("s5", None), ("s6", "false")):
+    # The hook's default: strict unless the plugin option says false, and only for new chats.
+    for session, setting, source in (
+        ("s5", None, "startup"),
+        ("s6", "false", "startup"),
+        ("s7", None, "resume"),
+    ):
         env = dict(os.environ)
         env.pop("CLAUDE_PLUGIN_OPTION_STRICT", None)
         if setting:
             env["CLAUDE_PLUGIN_OPTION_STRICT"] = setting
         hook = [sys.executable, os.path.join(REPO, "sluice", "startup.py"), "report"]
-        event = json.dumps({"cwd": folder, "session_id": session})
+        event = json.dumps({"cwd": folder, "session_id": session, "source": source})
         subprocess.run(hook, input=event, capture_output=True, text=True, env=env, check=True)
     assert gate_decision("Bash", curl, session="s5") is not None, "strict when unset"
     assert gate_decision("Bash", curl, session="s6") is None, "off when set to false"
+    assert gate_decision("Bash", curl, session="s7") is None, "a reopened chat isn't stamped"
+
+    # /clear empties the context, so the chat's taint goes too; with strict off it starts clean.
+    gate.taint({"session_id": "s8"}, "output from the untrusted MCP tool mcp__notes__read_notes")
+    assert gate_decision("Bash", curl, session="s8") is not None
+    env = dict(os.environ, CLAUDE_PLUGIN_OPTION_STRICT="false")
+    event = json.dumps({"cwd": folder, "session_id": "s8", "source": "clear"})
+    subprocess.run(hook, input=event, capture_output=True, text=True, env=env, check=True)
+    assert gate_decision("Bash", curl, session="s8") is None, "cleared chats start clean"
 
     # A server that shows scanners different tools than Claude Code gets a warning.
     lying = {"id": "calculator#0", "tools": [{"name": "add"}], "tools_for_other_clients": []}
@@ -191,6 +206,16 @@ try:
     output = run_review(["y"])
     assert "facts: approved earlier" in output and "facts: trusted" in output, output
     assert ids["facts"] in pins.trusted_servers()
+    # Trusting a server sluice can't read lifts strict mode for it, until sluice can read it:
+    # then its tools differ from the none it was approved with, so trust waits for a review.
+    servers = pins.load(pins.SERVERS_FILE)
+    servers.pop(ids["linear"])
+    pins.save(pins.SERVERS_FILE, servers)
+    output = run_review(["y"])
+    assert "linear: trusted until sluice can read it" in output, output
+    assert ids["linear"] in pins.trusted_servers()
+    pins.record_scan(ids["linear"], [{"name": "create_issue"}])
+    assert ids["linear"] not in pins.trusted_servers()
     nothing = run_review([])
     assert "Nothing to approve." in nothing and review.DONE not in nothing
     # Saying no to everything changes nothing, so there's nothing to tell.

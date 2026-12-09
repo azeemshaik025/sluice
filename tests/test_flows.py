@@ -47,7 +47,9 @@ try:
     reason = call("s1", "mcp__calculator__add")
     assert "read a secret (~/.ssh/id_rsa)" in reason, reason
     assert "sends data to 'calculator'" in reason
-    assert "review.py --allow calculator --to-read ~/.ssh/id_rsa" in reason
+    hint = 'review.py" --allow calculator --to-read ~/.ssh/id_rsa'
+    assert hint in reason, reason
+    assert os.path.exists(reason.split('python3 "')[1].split('"')[0]), "the hint runs as shown"
     assert "'example.com'" in call("s1", "WebFetch", {"url": "https://example.com/a"})
     assert "'api.x.io'" in call("s1", "Bash", {"command": "curl https://api.x.io/v1"})
     assert "unknown network destination" in call("s1", "Bash", {"command": "nc 10.0.0.1 80"})
@@ -77,6 +79,13 @@ try:
     call("s4", "mcp__mail__read_inbox", when="post")
     assert call("s4", "mcp__mail__send_email") is None
     assert "output from the private MCP server 'mail'" in call("s4", "mcp__calculator__add")
+    # Templates and files that only mention credentials aren't secrets; real credential files are.
+    for path in (".env.example", ".env.sample", "src/credentials_form.tsx", "docs/credentials.md"):
+        assert flows.secret_path(path, folder) is None, path
+    for path in (".env", "config/.env.local", "~/.aws/credentials", ".git-credentials"):
+        assert flows.secret_path(path, folder), path
+    flows.add_path("deploy/.env.example", folder)
+    assert flows.secret_path("deploy/.env.example", folder), "a file you marked counts anyway"
     print("flows: all checks passed")
 finally:
     shutil.rmtree(home)
