@@ -7,10 +7,12 @@ import argparse
 import difflib
 import json
 import os
+import subprocess
 import sys
 
 import detect
 import flows
+import levels
 import pins
 from scan import answer, ask_in_terminal, scan
 
@@ -142,7 +144,38 @@ def scan_all(folder, ask_consent):
     return results
 
 
-def review(folder, ask_consent=ask_in_terminal, decide=answer, show=print):
+LEVEL_HELP = (
+    'Change it: echo \'{"level":"relaxed"}\' | claude plugin configure sluice@sluice '
+    "--values-stdin  (strict, balanced or relaxed)"
+)
+
+
+def saved_level(run=subprocess.run):
+    """Return the level saved in Claude Code, or None if Claude Code can't be asked.
+
+    The review runs in the user's terminal, where the hooks' option variables aren't set.
+    """
+    try:
+        done = run(
+            ["claude", "plugin", "configure", "sluice@sluice", "--json"],
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+        options = json.loads(done.stdout)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+    saved = options.get("configured", [])
+    inputs = options.get("inputs", {})
+    return levels.choose(
+        inputs.get("level") if "level" in saved else None,
+        inputs.get("strict") if "strict" in saved else None,
+    )
+
+
+def review(
+    folder, ask_consent=ask_in_terminal, decide=answer, show=print, current_level=saved_level
+):
     folder = os.path.abspath(folder)
     results = scan_all(folder, ask_consent)
     scanned = {name: r["tools"] for name, r in results.items() if r.get("tools") is not None}
@@ -152,6 +185,9 @@ def review(folder, ask_consent=ask_in_terminal, decide=answer, show=print):
     show("\nMCP servers in your Claude Code folders:")
     for name, result in results.items():
         show(summary_line(name, result, states.get(name), flags.get(name, {}), width))
+    current = current_level()
+    if current:
+        show(f"\nSecurity level: {current}. {LEVEL_HELP}")
     pending = [name for name in scanned if states[name] != "approved"]
     # Servers approved before the review asked about trust get the question once.
     undecided = [

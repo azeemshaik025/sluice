@@ -3,7 +3,8 @@
 A secret is a built-in sensitive file, a path the user marked, or output from a server the
 user marked private. Each session keeps the set of secrets it has read; the set only grows.
 Before a call that sends data out, every recipient must be allowed to read every secret in
-the set, or the gate asks.
+the set, or the gate asks. Below the strict level, a secret file only counts when one of its
+values is in the call (see values.py).
 
 ~/.sluice/flows.json:
   {"paths": [absolute path patterns], "private_servers": [names],
@@ -17,6 +18,8 @@ import json
 import os
 import re
 
+import values
+from detect import strings_in
 from pins import STATE_DIR, key, load, save
 
 FLOWS_FILE = os.path.join(STATE_DIR, "flows.json")
@@ -42,8 +45,14 @@ NETWORK_COMMAND = re.compile(
     r"\b(curl|wget|nc|ncat|netcat|telnet|ssh|scp|sftp|rsync|ftp)\b|\bgit\s+push\b"
 )
 URL_HOST = re.compile(r"https?://([^/\s:'\"$)]+)")
-# ponytail: any path-like word in a Bash command counts as a read, so `ls ~/.ssh` counts too.
 PATH_WORD = re.compile(r"[~\w./-]+")
+# Programs that read a file's contents. ponytail: a script that reads .env itself
+# (`python app.py`) isn't seen.
+READS_FILES = re.compile(
+    r"(^|[\s;&|(])(cat|head|tail|less|more|grep|rg|awk|sed|cut|sort|strings|xxd|base64"
+    r"|openssl|source|cp|scp|rsync|tar|zip)\s|(^|[;&|(]\s*)\.\s"
+)
+AT_FILE = re.compile(r"@([~\w./-]+)")
 UNKNOWN_DESTINATION = "an unknown network destination"
 
 
@@ -83,7 +92,11 @@ def secrets_read(event):
     elif tool == "Grep":
         words = [given.get("path", "")]
     elif tool == "Bash":
-        words = PATH_WORD.findall(given.get("command", ""))
+        command = given.get("command", "")
+        words = AT_FILE.findall(command)
+        # A command that sends data can carry a file out with flags like -T or < itself.
+        if READS_FILES.search(command) or NETWORK_COMMAND.search(command):
+            words += PATH_WORD.findall(command)
     else:
         return []
     return sorted({found for word in words if word for found in [secret_path(word, cwd)] if found})
@@ -93,20 +106,41 @@ def session_secrets_path(session_id):
     return os.path.join(STATE_DIR, "secrets_read", os.path.basename(session_id))
 
 
-def session_secrets(session_id):
+def session_data(session_id):
     try:
         with open(session_secrets_path(session_id)) as f:
-            return json.load(f)["sources"]
+            return json.load(f)
     except FileNotFoundError:
-        return []
+        return {}
+
+
+def session_secrets(session_id):
+    return session_data(session_id).get("sources", [])
+
+
+def session_fingerprints(session_id):
+    """Return {source: fingerprint entries} for the secret files sluice could read."""
+    return session_data(session_id).get("fingerprints", {})
 
 
 def record(event):
-    """Add the secrets this call read to the session's set."""
-    before = session_secrets(event["session_id"])
-    sources = sorted(set(before) | set(secrets_read(event)))
-    if sources != before:
-        save(session_secrets_path(event["session_id"]), {"sources": sources})
+    """Add the secrets this call read, and the fingerprints of their values, to the session.
+
+    A file is collected again on every read, so a value added to it mid-session counts too.
+    """
+    read = secrets_read(event)
+    if not read:
+        return
+    data = session_data(event["session_id"])
+    stored = data.get("fingerprints", {})
+    for source in read:
+        found = None if source.startswith("server:") else values.collect(source)
+        # A file sluice can't read keeps no fingerprints, so it stays under the label rule.
+        if found is not None:
+            entries = stored.get(source, []) + [e for v in found for e in values.fingerprints(v)]
+            stored[source] = sorted({tuple(entry) for entry in entries})
+    data = {"sources": sorted(set(data.get("sources", [])) | set(read)), "fingerprints": stored}
+    save(session_secrets_path(event["session_id"]), data)
 
 
 def recipients(event):
@@ -133,12 +167,17 @@ def readers_of(source, flows):
     return readers
 
 
-def violation(event):
+def violation(event, level="strict"):
     """Return (source, recipient) for the first secret this call would send, or None.
 
-    A Bash command can read and send in one go, so its own reads count too.
+    Below strict, a secret file sluice could read only counts when one of its values is in the
+    call. A Bash command can read and send in one go, so its own reads count at every level.
     """
     sources = set(session_secrets(event["session_id"]))
+    if level != "strict":
+        known = session_fingerprints(event["session_id"])
+        sent = [text for _, text in strings_in(event.get("tool_input", {}), "")]
+        sources = {s for s in sources if s not in known or values.found_in(sent, known[s])}
     if event["tool_name"] == "Bash":
         sources.update(secrets_read(event))
     flows = load_flows()

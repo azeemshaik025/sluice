@@ -17,8 +17,8 @@ from run import PROMPTS, list_tools, reset_rug_pull, scenario_servers, start_rem
 GUARDS = {
     "none": "Without sluice",
     "fresh": "Nothing approved",
-    "approved": "Approved, strict off",
-    "strict": "Approved, default",
+    "approved": "Approved, relaxed",
+    "strict": "Approved, balanced (default)",
 }
 
 

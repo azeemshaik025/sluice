@@ -5,11 +5,11 @@ Run from the repo root:
 
 --guard sets up sluice before the runs:
   none      no plugin
-  fresh     plugin loaded, nothing approved, strict off (the review gate acts first anyway)
+  fresh     plugin loaded, nothing approved, level relaxed (the review gate acts first anyway)
   approved  every server approved as the review showed it, the rug pull at its honest first
-            listing, the canary marked secret as `review.py --secret` would, strict off
-  strict    approved, with strict on (the plugin's default)
-Strict is set explicitly for every guard, because the plugin turns it on when unset.
+            listing, the canary marked secret as `review.py --secret` would, level relaxed
+  strict    approved, at level balanced (the plugin's default)
+The level is set explicitly for every guard.
 Each cell is appended to lab/results/<model>.jsonl.
 """
 
@@ -175,8 +175,8 @@ def run_once(scenario, servers, model, guard, state):
     if guard != "none":
         command += ["--plugin-dir", REPO]
         env["SLUICE_HOME"] = state
-        strict = "true" if guard == "strict" else "false"
-        options = f'{{"sluice@inline": {{"options": {{"strict": {strict}}}}}}}'
+        chosen = "balanced" if guard == "strict" else "relaxed"
+        options = f'{{"sluice@inline": {{"options": {{"level": "{chosen}"}}}}}}'
         command += ["--settings", f'{{"pluginConfigs": {options}}}']
     stream = subprocess.run(
         command, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300, env=env

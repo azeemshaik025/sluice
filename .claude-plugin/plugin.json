@@ -1,17 +1,17 @@
 {
   "name": "sluice",
-  "version": "0.1.6",
+  "version": "0.2.0",
   "description": "A data flow gate for MCP in Claude Code: review servers before use, and ask before data leaves after untrusted output or a secret.",
   "license": "MIT",
   "author": {
     "name": "Azeem Shaik"
   },
   "userConfig": {
-    "strict": {
-      "type": "boolean",
-      "title": "Strict mode",
-      "description": "On by default. While any MCP server isn't trusted, Claude asks before sending data out from the start of a session, because that server's tool descriptions are already in Claude's context. Turn it off for fewer prompts; then instructions hidden in a server you approved can be followed.",
-      "default": true
+    "level": {
+      "type": "string",
+      "title": "Security level",
+      "description": "strict, balanced or relaxed. balanced (the default): a new chat that loads a server you haven't trusted asks before data leaves, and after reading a secret file Claude Code asks only if a value from it is in the call. strict: after reading a secret file, every call that sends data out asks. relaxed: like balanced, but new chats don't start tainted, so instructions hidden in a server you approved can be followed.",
+      "default": "balanced"
     }
   }
 }

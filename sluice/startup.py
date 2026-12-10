@@ -16,6 +16,7 @@ import sys
 import pins
 from flows import session_secrets_path
 from gate import STRICT_SOURCE, taint, taint_path
+from levels import level
 from scan import scan, server_ids, unreadable_servers
 
 
@@ -73,11 +74,8 @@ def rescan(folder):
 if __name__ == "__main__":
     event = json.load(sys.stdin)
     if sys.argv[1] == "report":
-        # Claude Code exports the option only once it is saved, so a missing value means the
-        # default: on.
-        strict = os.environ.get("CLAUDE_PLUGIN_OPTION_STRICT", "").lower() not in ("false", "0")
         # Strict mode covers new chats. A chat reopened after a restart keeps running as before.
-        strict = strict and event.get("source") != "resume"
+        strict = level() != "relaxed" and event.get("source") != "resume"
         if event.get("source") == "clear":
             # /clear empties the context, so what the chat had read is gone too.
             for path in (taint_path(event), session_secrets_path(event["session_id"])):

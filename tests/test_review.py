@@ -33,6 +33,7 @@ def run_review(answers):
         ask_consent=lambda *_: True,
         decide=lambda prompt: output.append(prompt) or next(script),
         show=output.append,
+        current_level=lambda: "balanced",
     )
     return "\n".join(output)
 
@@ -96,6 +97,25 @@ try:
     # Then the 2 servers it can't read (linear, remote) are asked about once: no to both here.
     output = run_review(["?", "n", "y", "n", "y", "n", "n", "n"])
     assert "Trust remote anyway? sluice hasn't seen its tools" in output, output
+
+    # The review says which level is in force, from Claude Code's saved plugin options.
+    def fake_configure(configured, inputs):
+        def run(*args, **kwargs):
+            reply = {"configured": configured, "inputs": inputs}
+            return subprocess.CompletedProcess(args, 0, stdout=json.dumps(reply), stderr="")
+
+        return run
+
+    assert review.saved_level(fake_configure([], {"level": "balanced"})) == "balanced"
+    assert review.saved_level(fake_configure(["level"], {"level": "relaxed"})) == "relaxed"
+    # Claude Code reports defaults among the inputs too; only saved options count.
+    old_switch = {"level": "balanced", "strict": "false"}
+    assert review.saved_level(fake_configure(["strict"], old_switch)) == "relaxed"
+
+    def broken(*args, **kwargs):
+        raise FileNotFoundError("claude")
+
+    assert review.saved_level(broken) is None
     assert "Trust facts? Then what it sends Claude no longer counts as untrusted" in output
     assert output.endswith(review.DONE), output[-300:]
     assert "calculator     1 tool   new   1 tool to check" in output, output
@@ -182,6 +202,16 @@ try:
     assert gate_decision("Bash", curl, session="s6") is None, "off when set to false"
     assert gate_decision("Bash", curl, session="s7") is None, "a reopened chat isn't stamped"
 
+    # relaxed doesn't stamp new chats, and drops the stamp from chats that already have one.
+    env = dict(os.environ, CLAUDE_PLUGIN_OPTION_LEVEL="relaxed")
+    event = json.dumps({"cwd": folder, "session_id": "s9", "source": "startup"})
+    subprocess.run(hook, input=event, capture_output=True, text=True, env=env, check=True)
+    os.environ["CLAUDE_PLUGIN_OPTION_LEVEL"] = "relaxed"
+    assert gate_decision("Bash", curl, session="s9") is None
+    assert gate_decision("Bash", curl, session="s5") is None, "s5's stamp no longer counts"
+    del os.environ["CLAUDE_PLUGIN_OPTION_LEVEL"]
+    assert gate_decision("Bash", curl, session="s5") is not None, "balanced keeps it"
+
     # /clear empties the context, so the chat's taint goes too; with strict off it starts clean.
     gate.taint({"session_id": "s8"}, "output from the untrusted MCP tool mcp__notes__read_notes")
     assert gate_decision("Bash", curl, session="s8") is not None
@@ -218,6 +248,7 @@ try:
     assert ids["linear"] not in pins.trusted_servers()
     nothing = run_review([])
     assert "Nothing to approve." in nothing and review.DONE not in nothing
+    assert "Security level: balanced. Change it:" in nothing
     # Saying no to everything changes nothing, so there's nothing to tell.
     servers = pins.load(pins.SERVERS_FILE)
     servers[ids["mail"]].pop("trust_decided")

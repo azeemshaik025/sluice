@@ -22,6 +22,7 @@ import sys
 
 from detect import flag_output, secrets_in
 from flows import describe, recipients, record, server_of, violation
+from levels import level
 from pins import STATE_DIR, save, status, trusted_servers
 from scan import server_ids, unreadable_servers
 
@@ -67,10 +68,11 @@ def current_taint(event):
     """Return the session's taint, with strict mode's stamp checked against trust right now.
 
     Strict mode stamps a chat when it starts. Once every server in the folder is trusted, the
-    stamp no longer counts, so trusting a server reaches chats that are already open.
+    stamp no longer counts, so trusting a server reaches chats that are already open. At the
+    relaxed level the stamp doesn't count.
     """
     sources = [s for s in taint_sources(event) if not s.startswith(STRICT_SOURCE)]
-    if len(sources) < len(taint_sources(event)):
+    if level() != "relaxed" and len(sources) < len(taint_sources(event)):
         trusted = trusted_servers()
         untrusted = sorted(
             name
@@ -145,7 +147,7 @@ def before_tool_use(event):
             f"this call sends what looks like {' and '.join(secrets)} to the MCP server "
             f"'{server}'. Allow it only if you meant to share it."
         )
-    flow = violation(event)
+    flow = violation(event, level())
     if flow:
         source, recipient = flow
         to_read = source[len("server:") :] if source.startswith("server:") else describe(source)
